@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update CrawlKit to 0.19.0 and SQLite to 1.63.0 while retaining Go 1.27.4 and the matching SQLite libc runtime. Thanks @dependabot!
+
 - Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules.
 
 - Run secret scanning with TruffleHog 3.100.1 so the executable matches the workflow action. Thanks @dependabot! #176

@@ -2,15 +2,19 @@
 
 ## Unreleased
 
-- Update CrawlKit to 0.19.0 and SQLite to 1.63.0 while retaining Go 1.27.4 and the matching SQLite libc runtime. Thanks @dependabot!
+## 0.4.11 - 2026-12-05
 
-- Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules.
+**Highlights:** Accept valid whitespace in read-only SQL queries and refresh archive-safety, SQLite, and security-scanning dependencies.
 
-- Run secret scanning with TruffleHog 3.100.1 so the executable matches the workflow action. Thanks @dependabot! #176
+- Accept tabs, Windows line endings, and form feeds after read-only SQL keywords instead of rejecting valid queries.
 
 - Update CrawlKit to 0.18.0 for archive and snapshot safety fixes, refresh terminal and memory dependencies, and update vulnerability, dead-code, and secret scanners. Thanks @dependabot! #172
 
-- Accept tabs, Windows line endings, and form feeds after read-only SQL keywords instead of rejecting valid queries.
+- Update CrawlKit to 0.19.0 and SQLite to 1.63.0 while retaining Go 1.27.4 and the matching SQLite libc runtime. Thanks @dependabot!
+
+- Run secret scanning with TruffleHog 3.100.1 so the executable matches the workflow action. Thanks @dependabot! #176
+
+- Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules.
 
 ## 0.4.10 - 2026-11-15
 

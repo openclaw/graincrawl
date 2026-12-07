@@ -12,6 +12,11 @@ boundary.
 - Use temp directories for tests.
 - Keep provider-specific Granola logic in this repo, not in `crawlkit`.
 
+## Pull requests
+
+Keep **Allow edits from maintainers** enabled so maintainers can help update
+your PR branch when needed.
+
 ## Checks
 
 Run before handoff:

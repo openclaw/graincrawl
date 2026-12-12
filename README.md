@@ -20,7 +20,7 @@ With Homebrew:
 brew install openclaw/tap/graincrawl
 ```
 
-From source (Go 1.27.4 or newer):
+From source (use Go 1.27.5 or newer for the standard-library security fixes; module compatibility remains Go 1.27.4):
 
 ```bash
 go install github.com/openclaw/graincrawl/cmd/graincrawl@latest

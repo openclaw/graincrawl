@@ -20,3 +20,5 @@ a skill grants no credentials or authority to run remote or live operations.
 Keep shared workflow changes in the catalog, rather than copying them here.
 
 Installation guidance follows [agent-skills#416](https://github.com/openclaw/agent-skills/pull/416).
+
+When editing source or proof scripts, follow the repository’s [source comment rules](../../AGENTS.md#source-comments).

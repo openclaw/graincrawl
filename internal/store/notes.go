@@ -16,8 +16,6 @@ func (s *Store) UpsertNote(ctx context.Context, note model.Note) error {
 	defer tx.Rollback()
 	var source, updated string
 	var deletionOnly bool
-	// Only TombstoneDocument's empty placeholder lacks all content metadata and
-	// uses the deletion observation for every timestamp. It is not source content.
 	err = tx.QueryRowContext(ctx, `SELECT source, updated_at, COALESCE(
 		type = 'unknown' AND deleted_at IS NOT NULL
 		AND title IS NULL AND status IS NULL AND workspace_id IS NULL
@@ -30,7 +28,6 @@ func (s *Store) UpsertNote(ctx context.Context, note model.Note) error {
 		return err
 	}
 	if err == nil && !deletionOnly && preserveCanonicalNote(model.Source(source), updated, note) {
-		// Content precedence must not discard independent deletion evidence.
 		if _, err := tx.ExecContext(ctx, `UPDATE notes SET
 			deleted_at=COALESCE(deleted_at, ?),
 			deletion_source=COALESCE(deletion_source, ?),

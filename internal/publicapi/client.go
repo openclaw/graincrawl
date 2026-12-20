@@ -20,9 +20,7 @@ const (
 	pageLimit        = 30
 	maxResponseBytes = 64 << 20
 	maxAttempts      = 4
-	// maxRetryAfter caps Retry-After waits. Granola may send delta-seconds
-	// or an HTTP-date far in the future; CLI sync often has no deadline.
-	maxRetryAfter = 60 * time.Second
+	maxRetryAfter    = 60 * time.Second
 )
 
 type Client struct {
@@ -150,7 +148,6 @@ func (e APIError) Error() string {
 
 func retryDelay(value string, attempt int) time.Duration {
 	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
-		// Clamp seconds first so the duration conversion cannot overflow.
 		if seconds > int(maxRetryAfter/time.Second) {
 			return maxRetryAfter
 		}

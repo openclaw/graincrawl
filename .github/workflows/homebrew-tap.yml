@@ -1,8 +1,5 @@
 name: Update Homebrew Tap (legacy manual)
 
-# Manual fallback only. The unified release pipeline dispatches the tap with
-# exact inventory-derived asset names and SHA-256 digests.
-
 on:
   workflow_dispatch:
     inputs:

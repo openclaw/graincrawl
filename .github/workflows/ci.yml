@@ -140,7 +140,6 @@ jobs:
           env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json tui | grep -q '^\['
           env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json snapshot create --out "$tmp/snapshot" | grep -q '"manifest"'
 
-  # Preserve required check names without repeating validation setup.
   validation-status:
     name: ${{ matrix.check }}
     needs: test
@@ -169,7 +168,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-          # Snapshot builds need a separate cache from faster validation jobs.
           cache-dependency-path: |
             go.sum
             .goreleaser.yml

@@ -75,8 +75,6 @@ func Sources(cfg config.Config, paths granola.ProfilePaths) []SourceSupport {
 		for i := range sources {
 			switch sources[i].Source {
 			case model.SourcePrivateAPI, model.SourceDesktopCache:
-				// Match sync: only the source whose own state is encrypted is
-				// blocked, so advertised support cannot contradict behavior.
 				if !granola.SourceStateEncrypted(paths, sources[i].Source) {
 					continue
 				}

@@ -83,8 +83,6 @@ func TestMigratedProfileBlocksLocalSourcesAndUnlock(t *testing.T) {
 		t.Fatalf("migrated local sources missing: got %v", blockedSources)
 	}
 
-	// A migrated profile whose plaintext cache is still usable must keep
-	// desktop-cache advertised, matching sync behavior.
 	mixed := t.TempDir()
 	if err := os.WriteFile(filepath.Join(mixed, "supabase.json.enc"), []byte("encrypted"), 0o600); err != nil {
 		t.Fatal(err)
@@ -114,5 +112,27 @@ func TestMigratedProfileBlocksLocalSourcesAndUnlock(t *testing.T) {
 	report := Unlock(cfg, true)
 	if report.PromptAllowed || report.Message != granola.PostMigrationStateMessage {
 		t.Fatalf("migrated unlock report = %#v", report)
+	}
+}
+
+func TestMigratedProfileKeepsPlaintextPrivateAPIAvailable(t *testing.T) {
+	cfg := config.Config{
+		Granola: config.GranolaConfig{AllowPrivateAPI: true, AllowDesktopCache: true},
+	}
+	profile := t.TempDir()
+	for _, name := range []string{"supabase.json", "cache-v6.json.enc"} {
+		if err := os.WriteFile(filepath.Join(profile, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	allowed := make(map[model.Source]bool)
+	for _, source := range Sources(cfg, granola.Paths(profile, "")) {
+		allowed[source.Source] = source.Allowed
+	}
+	privateAPI, hasAPI := allowed[model.SourcePrivateAPI]
+	desktopCache, hasCache := allowed[model.SourceDesktopCache]
+	if !hasAPI || !privateAPI || !hasCache || desktopCache {
+		t.Fatalf("source availability = %v", allowed)
 	}
 }

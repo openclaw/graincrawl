@@ -332,7 +332,6 @@ func TestRunUsesPlaintextCacheWhenPrivateAPIStateIsEncrypted(t *testing.T) {
 			if err := os.MkdirAll(profile, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			// Only private-api state is encrypted; desktop-cache remains usable.
 			if err := os.WriteFile(filepath.Join(profile, encryptedjson.SupabaseFile), []byte("encrypted"), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -376,8 +375,6 @@ func TestRunMigratedImplicitSyncWithoutAnyCacheReportsMigrationBlock(t *testing.
 	if err := os.MkdirAll(profile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Migrated profile with encrypted supabase and NO cache file at all: the
-	// fallback must not be selected just because no encrypted cache exists.
 	if err := os.WriteFile(filepath.Join(profile, encryptedjson.SupabaseFile), []byte("encrypted"), 0o600); err != nil {
 		t.Fatal(err)
 	}

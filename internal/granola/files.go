@@ -63,9 +63,6 @@ func PostMigrationState(paths ProfilePaths) bool {
 	return false
 }
 
-// PlaintextSourceStateUsable reports whether the plaintext file a source reads
-// actually exists and is not superseded by an encrypted copy. Absence of an
-// encrypted file alone does not make a source usable.
 func PlaintextSourceStateUsable(paths ProfilePaths, source model.Source) bool {
 	var path string
 	switch source {
@@ -82,9 +79,6 @@ func PlaintextSourceStateUsable(paths ProfilePaths, source model.Source) bool {
 	return !SourceStateEncrypted(paths, source)
 }
 
-// SourceStateEncrypted reports whether the local state a source needs is
-// encrypted. private-api reads supabase.json, desktop-cache reads cache-v6.json;
-// an encrypted file belonging to the other source must not block this one.
 func SourceStateEncrypted(paths ProfilePaths, source model.Source) bool {
 	switch source {
 	case model.SourcePrivateAPI:

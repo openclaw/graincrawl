@@ -671,10 +671,10 @@ func makeNewer(t *testing.T, olderPath, newerPath string) {
 
 func TestDesktopCacheLimitArchivesNewestDocumentsDeterministically(t *testing.T) {
 	ctx := context.Background()
-	documents := make(map[string]any)
+	documents := make(map[string]map[string]string)
 	for day := 1; day <= 9; day++ {
 		id := fmt.Sprintf("doc-%d", day)
-		documents[id] = map[string]any{
+		documents[id] = map[string]string{
 			"id":         id,
 			"title":      id,
 			"type":       "meeting",
@@ -682,6 +682,7 @@ func TestDesktopCacheLimitArchivesNewestDocumentsDeterministically(t *testing.T)
 			"updated_at": fmt.Sprintf("2026-01-0%dT11:00:00.000Z", day),
 		}
 	}
+	documents["doc-1"]["updated_at"] = "2026-01-10T11:00:00.000Z"
 	raw, err := json.Marshal(map[string]any{"cache": map[string]any{"version": 6, "state": map[string]any{"documents": documents}}})
 	if err != nil {
 		t.Fatal(err)
@@ -690,13 +691,12 @@ func TestDesktopCacheLimitArchivesNewestDocumentsDeterministically(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Repeat the in-memory ordering check, then verify one actual import below.
 	for attempt := 0; attempt < 20; attempt++ {
 		var got []string
 		for _, doc := range newestDocumentsFirst(file.Cache.State.Documents) {
 			got = append(got, doc.ID)
 		}
-		if strings.Join(got, ",") != "doc-9,doc-8,doc-7,doc-6,doc-5,doc-4,doc-3,doc-2,doc-1" {
+		if strings.Join(got, ",") != "doc-1,doc-9,doc-8,doc-7,doc-6,doc-5,doc-4,doc-3,doc-2" {
 			t.Fatalf("attempt %d: cache order = %v, want newest documents first", attempt, got)
 		}
 	}
@@ -725,7 +725,7 @@ func TestDesktopCacheLimitArchivesNewestDocumentsDeterministically(t *testing.T)
 	for _, note := range notes {
 		got = append(got, note.ID)
 	}
-	if strings.Join(got, ",") != "doc-9,doc-8,doc-7" {
+	if strings.Join(got, ",") != "doc-9,doc-8,doc-1" {
 		t.Fatalf("limited desktop cache sync archived %v, want the three newest documents", got)
 	}
 }

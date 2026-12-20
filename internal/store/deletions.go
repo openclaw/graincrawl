@@ -21,8 +21,6 @@ type Deletion struct {
 	Reason string
 }
 
-// ReconcileTombstones repairs legacy/imported rows whose note had a deletion
-// timestamp before child provenance columns existed.
 func ReconcileTombstones(ctx context.Context, tx *sql.Tx) error {
 	statements := []string{
 		`UPDATE notes
@@ -86,9 +84,6 @@ WHERE source = ? AND kind = ? AND source_id = ?`,
 	return nil
 }
 
-// TombstoneDocument retains the canonical note and marks every archived child
-// and raw source row for the document. Repeated delete events preserve the
-// first recorded tombstone.
 func (s *Store) TombstoneDocument(ctx context.Context, documentID string, deletion Deletion) error {
 	if documentID == "" {
 		return nil

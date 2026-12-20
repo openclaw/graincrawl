@@ -77,6 +77,11 @@ func TestNoteDeletionStubHydration(t *testing.T) {
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("hydration changed content or deletion provenance: got=%+v want=%+v", got, want)
 			}
+			if err := st.TombstoneDocument(ctx, note.ID, Deletion{
+				At: deleted.Add(time.Hour), Source: model.SourceDesktopCache, Reason: DeletionReasonSourceField,
+			}); err != nil {
+				t.Fatal(err)
+			}
 			assertTombstones()
 
 			for _, nextSource := range []model.Source{source, model.SourceDesktopCache} {

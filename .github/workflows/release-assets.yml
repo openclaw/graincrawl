@@ -1,9 +1,5 @@
 name: Release Assets (legacy manual)
 
-# Legacy verification for locally assembled releases with per-archive checksum
-# sidecars. Unified releases are verified before publication by the reusable
-# release pipeline and emit one inventory-bound SHA256SUMS file instead.
-
 on:
   workflow_dispatch:
     inputs:

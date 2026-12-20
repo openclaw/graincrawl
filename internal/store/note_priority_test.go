@@ -79,7 +79,6 @@ func TestNoteDeletionStubHydration(t *testing.T) {
 			}
 			assertTombstones()
 
-			// Once populated, normal content freshness and source precedence apply.
 			for _, nextSource := range []model.Source{source, model.SourceDesktopCache} {
 				incoming := note
 				incoming.Source = nextSource
@@ -108,7 +107,7 @@ func TestNotePrecedenceDoesNotTreatEmptyContentAsDeletionStub(t *testing.T) {
 		"notes_plain = ''", "notes_markdown = ''", "summary_text = ''", "summary_markdown = ''",
 		"payload_hash = ''", "type = 'meeting'", "updated_at = '2026-09-08T11:00:00Z'",
 		"created_at = '2026-09-08T11:00:00Z'", "last_seen_at = '2026-09-08T13:00:00Z'",
-		"deletion_source = 'other'", "deletion_reason = NULL", "deleted_at = NULL",
+		"deletion_source = 'other'", "deletion_reason = NULL", "deletion_reason = ''", "deleted_at = NULL",
 	} {
 		t.Run(change, func(t *testing.T) {
 			ctx := context.Background()
@@ -187,7 +186,7 @@ func TestNotePriorityAndFreshness(t *testing.T) {
 				incoming.NotesPlain, incoming.SummaryText = nil, nil
 			}
 			deleted := now.Add(time.Hour)
-			incoming.DeletedAt, incoming.DeletionSource = &deleted, string(tc.to)
+			incoming.DeletedAt, incoming.DeletionSource, incoming.DeletionReason = &deleted, string(tc.to), DeletionReasonSourceField
 			if err := st.UpsertNote(ctx, incoming); err != nil {
 				t.Fatal(err)
 			}
@@ -199,7 +198,7 @@ func TestNotePriorityAndFreshness(t *testing.T) {
 			if tc.keep {
 				want = original
 			}
-			want.DeletedAt, want.DeletionSource = &deleted, string(tc.to)
+			want.DeletedAt, want.DeletionSource, want.DeletionReason = &deleted, string(tc.to), DeletionReasonSourceField
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("canonical note: got=%+v want=%+v", got, want)
 			}

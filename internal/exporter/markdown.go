@@ -70,7 +70,6 @@ func writeMarkdown(path, text string) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	// Replace the directory entry only after writing a complete private file.
 	return os.Rename(file.Name(), path)
 }
 

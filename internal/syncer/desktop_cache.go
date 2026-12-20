@@ -100,8 +100,6 @@ func importDesktopCache(ctx context.Context, st *store.Store, opts Options, file
 	return completeSync(ctx, st, started, result)
 }
 
-// newestDocumentsFirst orders cache documents by most recent update so a sync
-// limit keeps the newest notes instead of Go's random map iteration order.
 func newestDocumentsFirst(documents map[string]cachev6.Document) []cachev6.Document {
 	type entry struct {
 		doc     cachev6.Document

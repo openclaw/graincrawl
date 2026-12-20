@@ -41,9 +41,6 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 	default:
 		return Result{}, fmt.Errorf("source %q is disabled or unsupported in this build", opts.Source)
 	}
-	// Block only the source whose own state is encrypted: an unrelated .enc
-	// file must not hide plaintext this source can still read, and an implicit
-	// private-api request still falls back to a readable desktop cache.
 	if granola.PostMigrationState(paths) && granola.SourceStateEncrypted(paths, opts.Source) {
 		fallback := opts.Source == model.SourcePrivateAPI && !sourceExplicit &&
 			cfg.Granola.AllowDesktopCache && granola.PlaintextSourceStateUsable(paths, model.SourceDesktopCache)

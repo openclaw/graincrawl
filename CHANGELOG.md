@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Development: use the tiny AWS Crabbox class and automatic root disk sizing for routine checks.
+
 ## 0.4.12 - 2026-12-21
 
 **Highlights:** Restore Zsh completion, correct Bash and Zsh suggestions, and fix four Go standard-library vulnerabilities.

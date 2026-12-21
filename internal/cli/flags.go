@@ -1,7 +1,5 @@
 package cli
 
-import "slices"
-
 type GlobalFlags struct {
 	ConfigPath string
 	JSON       bool
@@ -11,7 +9,6 @@ type GlobalFlags struct {
 
 func parseGlobalFlags(args []string) (GlobalFlags, []string) {
 	var flags GlobalFlags
-	rest := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch arg {
@@ -27,7 +24,7 @@ func parseGlobalFlags(args []string) (GlobalFlags, []string) {
 				i++
 			}
 		default:
-			rest = append(rest, args[i:]...)
+			rest := args[i:]
 			if acceptsTrailingJSON(rest) {
 				flags.JSON = true
 				rest = rest[:len(rest)-1]
@@ -35,7 +32,7 @@ func parseGlobalFlags(args []string) (GlobalFlags, []string) {
 			return flags, rest
 		}
 	}
-	return flags, rest
+	return flags, nil
 }
 
 func acceptsTrailingJSON(args []string) bool {
@@ -50,10 +47,6 @@ func acceptsTrailingJSON(args []string) bool {
 	default:
 		return true
 	}
-}
-
-func hasFlag(args []string, name string) bool {
-	return slices.Contains(args, name)
 }
 
 func flagValue(args []string, name string) (string, bool) {

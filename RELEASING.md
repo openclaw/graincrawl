@@ -19,4 +19,5 @@ protected-main validation for no-publish rehearsals.
 
 Required secrets are `MACOS_SIGNING_P12`, `MACOS_SIGNING_P12_PASSWORD`,
 `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_P8`, and `HOMEBREW_TAP_TOKEN`.
-The legacy manual workflows are verification-only; they do not publish.
+The legacy release workflows only verify artifacts. The separate legacy
+Homebrew workflow dispatches a tap update.

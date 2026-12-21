@@ -61,7 +61,7 @@ func (c *Client) get(ctx context.Context, endpoint string, output any) error {
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Second}
 	}
-	for attempt := 0; attempt < maxAttempts; attempt++ {
+	for attempt := 0; ; attempt++ {
 		if err := c.wait(ctx); err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func (c *Client) get(ctx context.Context, endpoint string, output any) error {
 			return errors.New("granola public API response exceeds size limit")
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && attempt+1 < maxAttempts {
-			if err := waitForRetry(ctx, retryDelay(resp.Header.Get("Retry-After"), attempt)); err != nil {
+			if err := waitFor(ctx, retryDelay(resp.Header.Get("Retry-After"), attempt)); err != nil {
 				return err
 			}
 			continue
@@ -98,7 +98,6 @@ func (c *Client) get(ctx context.Context, endpoint string, output any) error {
 		}
 		return nil
 	}
-	return APIError{StatusCode: http.StatusTooManyRequests}
 }
 
 func (c *Client) request(ctx context.Context, endpoint string) (*http.Request, error) {
@@ -126,12 +125,8 @@ func (c *Client) wait(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if remaining := interval - time.Since(c.lastRequest); !c.lastRequest.IsZero() && remaining > 0 {
-		timer := time.NewTimer(remaining)
-		defer timer.Stop()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timer.C:
+		if err := waitFor(ctx, remaining); err != nil {
+			return err
 		}
 	}
 	c.lastRequest = time.Now()
@@ -154,23 +149,12 @@ func retryDelay(value string, attempt int) time.Duration {
 		return time.Duration(seconds) * time.Second
 	}
 	if when, err := http.ParseTime(value); err == nil {
-		if delay := time.Until(when); delay > 0 {
-			return capRetryAfter(delay)
-		}
-		return 0
+		return min(max(time.Until(when), 0), maxRetryAfter)
 	}
 	return time.Second << attempt
 }
 
-func capRetryAfter(wait time.Duration) time.Duration {
-	if wait > maxRetryAfter {
-		return maxRetryAfter
-	}
-
-	return wait
-}
-
-func waitForRetry(ctx context.Context, delay time.Duration) error {
+func waitFor(ctx context.Context, delay time.Duration) error {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {

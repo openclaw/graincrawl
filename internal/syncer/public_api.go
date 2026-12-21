@@ -39,11 +39,7 @@ func syncPublic(ctx context.Context, client *publicapi.Client, st *store.Store, 
 	cursor := ""
 	seenCursors := make(map[string]bool)
 	for opts.Limit <= 0 || result.Notes < opts.Limit {
-		pageSize := 30
-		if remaining := opts.Limit - result.Notes; opts.Limit > 0 && remaining < pageSize {
-			pageSize = remaining
-		}
-		page, err := client.ListNotes(ctx, cursor, pageSize)
+		page, err := client.ListNotes(ctx, cursor, opts.Limit-result.Notes)
 		if err != nil {
 			return result, err
 		}

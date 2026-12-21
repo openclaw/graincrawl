@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -15,7 +14,7 @@ import (
 func (a App) runSQL(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
 	query := strings.TrimSpace(strings.Join(args, " "))
 	if query == "" || query == "-" {
-		data, err := io.ReadAll(bufio.NewReader(os.Stdin))
+		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
 			return err
 		}

@@ -44,7 +44,4 @@ func TestReadAcceptsEmptyVersion8Cache(t *testing.T) {
 	if summary.Version != 8 || summary.DocumentCount != 0 || summary.TranscriptDocs != 0 || summary.MeetingMetaCount != 0 {
 		t.Fatalf("bad empty v8 summary: %#v", summary)
 	}
-	if file.Cache.State.Documents == nil || file.Cache.State.Transcripts == nil || file.Cache.State.MeetingsMetadata == nil {
-		t.Fatalf("expected empty maps to be initialized: %#v", file.Cache.State)
-	}
 }

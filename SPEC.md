@@ -1,4 +1,8 @@
-# graincrawl spec
+# Original graincrawl design
+
+This document records the initial design and experiments with Granola 7.162.5.
+For supported commands and current source limitations, see the
+[command reference](docs/commands.md) and [security model](docs/security.md).
 
 ## intent
 
@@ -369,135 +373,11 @@ The bundled CLI already exposes the product nouns we need:
 
 Do not depend on it for v1 because feature flag `companion_cli` may be off.
 
-## command contract
+## CLI and configuration
 
-Initial public commands:
-
-- `version`
-- `init`
-- `doctor`
-- `status`
-- `sync`
-- `refresh`
-- `notes`
-- `note`
-- `transcripts`
-- `panels`
-- `people`
-- `workspaces`
-- `runs`
-- `sources`
-- `unlock`
-- `secrets`
-- `export`
-- `snapshot`
-- `import`
-- `tui`
-- `completion`
-
-Suggested command details:
-
-```text
-graincrawl doctor
-graincrawl doctor granola
-graincrawl doctor api --probe
-graincrawl doctor local --profile ~/Library/Application\ Support/Granola
-graincrawl doctor opfs --unlock
-graincrawl doctor encrypted-json --unlock
-
-graincrawl sync --source private-api
-graincrawl sync --source desktop-cache
-graincrawl sync --source opfs --unlock
-graincrawl sync --all-sources
-
-graincrawl notes --json
-graincrawl note get <id> --json
-graincrawl transcripts get <id> --json
-graincrawl panels get <id> --json
-
-graincrawl unlock encrypted-json
-graincrawl unlock opfs
-graincrawl secrets status
-graincrawl secrets set public-api-key
-graincrawl secrets clear public-api-key
-
-graincrawl export markdown --out ./notes
-graincrawl snapshot create
-graincrawl snapshot import <path>
-graincrawl tui
-```
-
-`doctor` output should be brutally useful:
-
-- Granola app installed/version
-- profile path exists
-- `cache-v6.json` present/version/counts
-- `cache-v6.json.enc` present/newer
-- `supabase.json` present/plaintext/encrypted
-- WorkOS token present/expired without printing it
-- active workspace id present without printing user email by default
-- companion CLI binary present
-- companion server metadata/socket active
-- OPFS origins present
-- OPFS helper supported for detected Granola version
-- keychain/safeStorage access required/not required
-
-## config contract
-
-Default paths:
-
-- config: `~/.config/graincrawl/config.toml`
-- database: `~/.config/graincrawl/graincrawl.db`
-- cache: `~/.config/graincrawl/cache`
-- logs: `~/.config/graincrawl/logs`
-- snapshots: `~/.config/graincrawl/snapshots`
-- helper temp root: system temp dir, not config dir
-
-Environment variables:
-
-- `GRAINCRAWL_CONFIG`
-- `GRAINCRAWL_DB_PATH`
-- `GRAINCRAWL_GRANOLA_PROFILE`
-- `GRAINCRAWL_SOURCE`
-- `GRANOLA_PUBLIC_API_KEY`
-- `GRAINCRAWL_ALLOW_PRIVATE_API`
-- `GRAINCRAWL_ALLOW_PUBLIC_API`
-- `GRAINCRAWL_HELPER_TIMEOUT`
-- `GRAINCRAWL_NO_KEYCHAIN`
-
-Config fields:
-
-```toml
-[granola]
-profile_path = ""
-app_path = "/Applications/Granola.app"
-preferred_source = "private-api"
-allow_private_api = true
-allow_public_api = false
-allow_companion_cli = true
-allow_desktop_cache = true
-allow_encrypted_json = false
-allow_opfs = false
-
-[api]
-client_version = "auto"
-platform = "darwin"
-include_shared_with_me = true
-refresh_mode = "never" # never, session, graincrawl-keychain
-
-[sync]
-default_limit = 100
-include_transcripts = true
-include_panels = true
-include_calendar_events = true
-include_people = true
-
-[security]
-redact_logs = true
-keychain_prompt_mode = "explicit" # explicit only in v1
-persist_helper_keys = false
-debug_keep_temp = false
-```
+See the [command reference](docs/commands.md) and
+[example configuration](config.example.toml). Run `graincrawl init` to
+generate the paths for the current machine.
 
 ## database model
 
@@ -737,95 +617,6 @@ If OPFS/keychain helper patterns later repeat across multiple crawl apps, move
 only the generic process supervisor/temp-copy/redaction mechanics into
 `crawlkit`, not Granola logic.
 
-## implementation phases
-
-### phase 0: repo bootstrap
-
-- create `github.com/openclaw/graincrawl`
-- add Go module
-- add `cmd/graincrawl`
-- add README, SPEC, LICENSE, CHANGELOG, CONTRIBUTING
-- add `.gitignore`, `.editorconfig`, CI
-- wire `version`, help, output modes
-- commit scaffold separately
-
-### phase 1: config, store, doctor
-
-- add config defaults
-- add SQLite migrations
-- add `init`
-- add `doctor granola`
-- detect app install/version/profile
-- detect cache/supabase/encrypted files
-- detect OPFS/IndexedDB origins
-- detect companion CLI binary/socket metadata
-- add safe redacted JSON doctor output
-
-### phase 2: private API sync
-
-- parse `supabase.json`
-- parse active workspace id
-- build private API client
-- implement token expiry checks
-- implement `get-documents-v2`
-- implement `get-documents-batch`
-- implement transcript and panel hydration
-- persist notes/transcripts/panels/source payloads
-- add sync run accounting
-- add tests with fixture JSON only
-
-### phase 3: desktop cache source
-
-- snapshot live cache to temp
-- parse `cache-v6.json`
-- import documents/transcripts/meeting metadata
-- compare cache vs API for a known fixture
-- add `sync --source desktop-cache`
-- add stale plaintext/encrypted detection
-
-### phase 4: encrypted JSON unlock
-
-- add explicit authorization gate
-- implement safeStorage unwrap
-- implement AES-256-GCM decrypt
-- support decrypting `cache-v6.json.enc` and `supabase.json.enc`
-- add `unlock encrypted-json`
-- add tests using generated safeStorage-compatible fixtures where possible
-- add manual macOS verification notes for real Keychain behavior
-
-### phase 5: OPFS helper
-
-- copy profile dirs to temp
-- open helper under `app://ui`
-- unwrap OPFS SQLCipher key from IndexedDB/WebCrypto
-- open installed Granola OPFS DB path
-- query whitelisted tables
-- return counts and normalized panels/calendar rows
-- add `doctor opfs --unlock`
-- add `sync --source opfs --unlock`
-- version-gate helper against Granola app version
-
-### phase 6: operator surfaces
-
-- implement note listing/detail/transcript/panel JSON commands
-- implement FTS search
-- implement Markdown export
-- implement snapshot create/import via crawlkit
-- implement TUI after JSON contracts settle
-
-### phase 7: hardening
-
-- fixture coverage for API shapes
-- fixture coverage for cache-v6 shape
-- source disagreement reports
-- Keychain timeout/error tests
-- token redaction tests
-- temp cleanup tests
-- `go test ./...`
-- `go vet ./...`
-- `GOWORK=off go test ./...`
-- local smoke with temp `HOME`, `XDG_CONFIG_HOME`, and `XDG_CACHE_HOME`
-
 ## validation plan
 
 Unit tests:
@@ -847,77 +638,6 @@ Integration tests:
 - encrypted JSON unlock with synthetic encrypted payloads
 - OPFS helper behind a build tag or manual macOS test
 
-Manual proof commands:
-
-```bash
-GOWORK=off go test ./...
-GOWORK=off go vet ./...
-graincrawl doctor --json
-graincrawl doctor api --probe --json
-graincrawl sync --source private-api --limit 1 --json
-graincrawl sync --source desktop-cache --json
-graincrawl unlock encrypted-json --json
-graincrawl doctor opfs --unlock --json
-graincrawl notes --json
-graincrawl transcripts get <id> --json
-```
-
-All tests and smokes must use temp graincrawl config/db paths. Live Granola
-profile reads are allowed only for explicit manual local verification commands,
-and those commands must be read-only.
-
-## commit strategy
-
-Use many small semantic commits:
-
-- `chore: scaffold graincrawl module`
-- `feat(config): add local runtime paths`
-- `feat(store): add initial archive schema`
-- `feat(doctor): detect Granola install and profile`
-- `feat(api): add private Granola read client`
-- `feat(sync): import notes from private API`
-- `feat(sync): import transcripts and panels`
-- `feat(cache): import plaintext desktop cache`
-- `feat(helper): decrypt Granola encrypted JSON`
-- `feat(helper): inspect Granola OPFS database`
-- `feat(export): add markdown export`
-- `feat(tui): browse archived notes`
-
-Avoid one huge "initial implementation" commit. This app has too many sharp
-edges for that.
-
-## open questions
-
-- Should v1 default to private API only, or private API plus desktop-cache
-  reconciliation?
-- Should token refresh be supported at all, or should `graincrawl` require the
-  user to reopen Granola when the WorkOS token expires?
-- Should the helper be packaged in the Go repo or generated/downloaded as a
-  local dev artifact?
-- Should OPFS import attempt Yjs reconstruction, or keep Yjs as raw audit data
-  until there is a product need?
-- Should companion CLI become the preferred source if the feature flag is on,
-  even though it depends on the running desktop app?
-
-## recommended v1 cut
-
-Do this first:
-
-- repo scaffold
-- config/store/doctor
-- private API sync for notes/transcripts/panels
-- plaintext cache fallback
-- JSON commands for notes/transcripts/panels
-- Markdown export
-- redaction and temp-path discipline
-
-Defer:
-
-- OPFS import
-- encrypted JSON import
-- token refresh
-- companion CLI integration
-- TUI
-
-But design the command/config surface now so adding those later does not require
-renaming everything.
+Run `make check` for the local gate. Use temporary config, profile, cache,
+and database paths for manual checks. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the read-only boundary.

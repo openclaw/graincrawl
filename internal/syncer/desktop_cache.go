@@ -47,9 +47,8 @@ func importDesktopCache(ctx context.Context, st *store.Store, opts Options, file
 	started := time.Now().UTC()
 	result := Result{Source: source, Message: message}
 	now := time.Now().UTC()
-	count := 0
 	for _, doc := range newestDocumentsFirst(file.Cache.State.Documents) {
-		if opts.Limit > 0 && count >= opts.Limit {
+		if opts.Limit > 0 && result.Notes >= opts.Limit {
 			break
 		}
 		if err := retainSourceObject(ctx, st, source, "document", doc.ID, doc.ID, doc, now); err != nil {
@@ -69,21 +68,10 @@ func importDesktopCache(ctx context.Context, st *store.Store, opts Options, file
 		if err := st.UpsertNote(ctx, note); err != nil {
 			return result, err
 		}
-		count++
 		result.Notes++
 		if opts.IncludeTranscripts {
-			for _, chunk := range file.Cache.State.Transcripts[doc.ID] {
-				if err := retainSourceObject(ctx, st, source, "transcript_chunk", chunk.ID, doc.ID, chunk, now); err != nil {
-					return result, err
-				}
-				modelChunk, err := cachev6.TranscriptFromCache(chunk)
-				if err != nil {
-					return result, err
-				}
-				if err := st.UpsertTranscriptChunk(ctx, modelChunk); err != nil {
-					return result, err
-				}
-				result.Transcripts++
+			if err := archiveTranscript(ctx, st, &result, doc.ID, file.Cache.State.Transcripts[doc.ID], now); err != nil {
+				return result, err
 			}
 		}
 		if note.DeletedAt != nil {

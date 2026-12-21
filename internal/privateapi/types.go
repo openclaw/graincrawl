@@ -3,9 +3,7 @@ package privateapi
 import "encoding/json"
 
 type DocumentsRequest struct {
-	IncludeSharedWithMe bool    `json:"include_shared_with_me,omitempty"`
-	CreatedAfter        *string `json:"created_after,omitempty"`
-	CreatedBefore       *string `json:"created_before,omitempty"`
+	IncludeSharedWithMe bool `json:"include_shared_with_me,omitempty"`
 }
 
 type DocumentsResponse struct {
@@ -22,11 +20,7 @@ type BatchResponse struct {
 	Docs []Document `json:"docs"`
 }
 
-type TranscriptRequest struct {
-	DocumentID string `json:"document_id"`
-}
-
-type PanelsRequest struct {
+type documentRequest struct {
 	DocumentID string `json:"document_id"`
 }
 
@@ -46,17 +40,6 @@ type Document struct {
 	People              json.RawMessage `json:"people"`
 	Summary             json.RawMessage `json:"summary"`
 	WorkspaceID         *string         `json:"workspace_id"`
-}
-
-type TranscriptChunk struct {
-	DocumentID        string  `json:"document_id"`
-	StartTimestamp    string  `json:"start_timestamp"`
-	Text              string  `json:"text"`
-	Source            string  `json:"source"`
-	ID                string  `json:"id"`
-	IsFinal           bool    `json:"is_final"`
-	EndTimestamp      string  `json:"end_timestamp"`
-	TranscriberUserID *string `json:"transcriber_user_id"`
 }
 
 type Panel struct {

@@ -121,3 +121,37 @@ func TestSearchNotesUnicodeAcrossFields(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchMatchesEachNoteOnceAcrossChildren(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "archive.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	text := "decision"
+	for _, id := range []string{"older", "newer"} {
+		note := model.Note{ID: id, Type: "meeting", Source: model.SourcePrivateAPI}
+		if id == "newer" {
+			note.UpdatedAt = time.Unix(100, 0).UTC()
+		}
+		if err := st.UpsertNote(ctx, note); err != nil {
+			t.Fatal(err)
+		}
+		for _, suffix := range []string{"-1", "-2"} {
+			if err := st.UpsertTranscriptChunk(ctx, model.TranscriptChunk{ID: id + suffix, DocumentID: id, Text: text}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.UpsertPanel(ctx, model.Panel{ID: id + suffix, DocumentID: id, ContentPlain: &text}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, limit := range []int{1, 2} {
+		got, err := st.SearchNotes(ctx, text, limit)
+		if err != nil || len(got) != limit || got[0].ID != "newer" || (limit == 2 && got[1].ID != "older") {
+			t.Fatalf("limit %d: notes = %#v, error = %v", limit, got, err)
+		}
+	}
+}

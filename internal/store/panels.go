@@ -69,17 +69,11 @@ ORDER BY created_at DESC`, documentID)
 
 func scanPanel(rows *sql.Rows) (model.Panel, error) {
 	var p model.Panel
-	var title, slug, plain, markdown, updated, viewed, cached, source, deleted, deletionSource, deletionReason sql.NullString
-	var ydoc sql.NullInt64
+	var updated, viewed, cached, deleted, deletionSource, deletionReason sql.NullString
 	var created string
-	if err := rows.Scan(&p.ID, &p.DocumentID, &title, &slug, &plain, &markdown, &p.ContentJSON, &created, &updated, &viewed, &ydoc, &cached, &source, &deleted, &deletionSource, &deletionReason); err != nil {
+	if err := rows.Scan(&p.ID, &p.DocumentID, &p.Title, &p.TemplateSlug, &p.ContentPlain, &p.ContentMarkdown, &p.ContentJSON, &created, &updated, &viewed, &p.YdocVersion, &cached, &p.Source, &deleted, &deletionSource, &deletionReason); err != nil {
 		return model.Panel{}, err
 	}
-	p.Title = stringPtr(title)
-	p.TemplateSlug = stringPtr(slug)
-	p.ContentPlain = stringPtr(plain)
-	p.ContentMarkdown = stringPtr(markdown)
-	p.Source = model.Source(source.String)
 	p.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 	p.UpdatedAt = parseNullableTime(updated)
 	p.LastViewedAt = parseNullableTime(viewed)
@@ -87,9 +81,6 @@ func scanPanel(rows *sql.Rows) (model.Panel, error) {
 	p.DeletedAt = parseNullableTime(deleted)
 	p.DeletionSource = deletionSource.String
 	p.DeletionReason = deletionReason.String
-	if ydoc.Valid {
-		p.YdocVersion = &ydoc.Int64
-	}
 	return p, nil
 }
 

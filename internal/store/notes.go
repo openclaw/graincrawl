@@ -86,15 +86,16 @@ func preserveCanonicalNote(source model.Source, updated string, incoming model.N
 	return false
 }
 
+const selectNotes = `SELECT id, title, type, status, created_at, updated_at, deleted_at, workspace_id,
+  calendar_event_id, notes_plain, notes_markdown, summary_text,
+  summary_markdown, source, payload_hash, last_seen_at, deletion_source, deletion_reason
+FROM notes`
+
 func (s *Store) ListNotes(ctx context.Context, limit int) ([]model.Note, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := s.DB().QueryContext(ctx, `
-SELECT id, title, type, status, created_at, updated_at, deleted_at, workspace_id,
-  calendar_event_id, notes_plain, notes_markdown, summary_text,
-  summary_markdown, source, payload_hash, last_seen_at, deletion_source, deletion_reason
-FROM notes
+	rows, err := s.DB().QueryContext(ctx, selectNotes+`
 ORDER BY created_at DESC
 LIMIT ?`, limit)
 	if err != nil {
@@ -105,11 +106,7 @@ LIMIT ?`, limit)
 }
 
 func (s *Store) GetNote(ctx context.Context, id string) (model.Note, bool, error) {
-	row := s.DB().QueryRowContext(ctx, `
-SELECT id, title, type, status, created_at, updated_at, deleted_at, workspace_id,
-  calendar_event_id, notes_plain, notes_markdown, summary_text,
-  summary_markdown, source, payload_hash, last_seen_at, deletion_source, deletion_reason
-FROM notes
+	row := s.DB().QueryRowContext(ctx, selectNotes+`
 WHERE id = ?`, id)
 	note, err := scanNote(row)
 	if err == sql.ErrNoRows {
@@ -139,20 +136,11 @@ type noteScanner interface {
 
 func scanNote(scanner noteScanner) (model.Note, error) {
 	var n model.Note
-	var title, status, deleted, workspace, eventID, plain, markdown, summaryText, summaryMarkdown, source, payloadHash, deletionSource, deletionReason sql.NullString
+	var deleted, payloadHash, deletionSource, deletionReason sql.NullString
 	var created, updated, seen string
-	if err := scanner.Scan(&n.ID, &title, &n.Type, &status, &created, &updated, &deleted, &workspace, &eventID, &plain, &markdown, &summaryText, &summaryMarkdown, &source, &payloadHash, &seen, &deletionSource, &deletionReason); err != nil {
+	if err := scanner.Scan(&n.ID, &n.Title, &n.Type, &n.Status, &created, &updated, &deleted, &n.WorkspaceID, &n.CalendarEventID, &n.NotesPlain, &n.NotesMarkdown, &n.SummaryText, &n.SummaryMarkdown, &n.Source, &payloadHash, &seen, &deletionSource, &deletionReason); err != nil {
 		return model.Note{}, err
 	}
-	n.Title = stringPtr(title)
-	n.Status = stringPtr(status)
-	n.WorkspaceID = stringPtr(workspace)
-	n.CalendarEventID = stringPtr(eventID)
-	n.NotesPlain = stringPtr(plain)
-	n.NotesMarkdown = stringPtr(markdown)
-	n.SummaryText = stringPtr(summaryText)
-	n.SummaryMarkdown = stringPtr(summaryMarkdown)
-	n.Source = model.Source(source.String)
 	n.PayloadHash = payloadHash.String
 	n.DeletionSource = deletionSource.String
 	n.DeletionReason = deletionReason.String

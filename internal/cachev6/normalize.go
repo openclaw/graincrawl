@@ -46,25 +46,3 @@ func NoteFromDocument(doc Document, now time.Time) (model.Note, error) {
 	}
 	return note, nil
 }
-
-func TranscriptFromCache(chunk TranscriptChunk) (model.TranscriptChunk, error) {
-	start, err := timeutil.Parse(chunk.StartTimestamp)
-	if err != nil {
-		return model.TranscriptChunk{}, err
-	}
-	end, err := timeutil.Parse(chunk.EndTimestamp)
-	if err != nil {
-		return model.TranscriptChunk{}, err
-	}
-	return model.TranscriptChunk{
-		ID:                chunk.ID,
-		DocumentID:        chunk.DocumentID,
-		StartTimestamp:    start,
-		EndTimestamp:      end,
-		Source:            chunk.Source,
-		IsFinal:           chunk.IsFinal,
-		TranscriberUserID: chunk.TranscriberUserID,
-		Text:              chunk.Text,
-		PayloadHash:       hashutil.JSON(chunk),
-	}, nil
-}

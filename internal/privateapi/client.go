@@ -2,6 +2,7 @@ package privateapi
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,31 +26,21 @@ type Client struct {
 	WorkspaceID   string
 }
 
-func (c Client) Do(ctx context.Context, endpoint string, input any, output any) error {
-	base := c.BaseURL
-	if base == "" {
-		base = BaseURL
+func (c Client) post(ctx context.Context, endpoint string, input any, output any) error {
+	body, err := json.Marshal(input)
+	if err != nil {
+		return err
 	}
-	var body io.Reader
-	if input != nil {
-		b, err := json.Marshal(input)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+endpoint, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cmp.Or(c.BaseURL, BaseURL)+endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	if c.AccessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.AccessToken)
 	}
-	if input != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("X-Client-Version", defaultString(c.ClientVersion, "auto"))
-	req.Header.Set("X-Granola-Platform", defaultString(c.Platform, "darwin"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Client-Version", cmp.Or(c.ClientVersion, "auto"))
+	req.Header.Set("X-Granola-Platform", cmp.Or(c.Platform, "darwin"))
 	if c.WorkspaceID != "" {
 		req.Header.Set("X-Granola-Workspace-Id", c.WorkspaceID)
 	}
@@ -70,10 +61,7 @@ func (c Client) Do(ctx context.Context, endpoint string, input any, output any) 
 		return errors.New("granola private API response exceeds size limit")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return APIError{StatusCode: resp.StatusCode, Body: string(b)}
-	}
-	if output == nil {
-		return nil
+		return APIError{StatusCode: resp.StatusCode}
 	}
 	if err := json.Unmarshal(b, output); err != nil {
 		return fmt.Errorf("decode %s: %w", endpoint, err)
@@ -83,16 +71,8 @@ func (c Client) Do(ctx context.Context, endpoint string, input any, output any) 
 
 type APIError struct {
 	StatusCode int
-	Body       string
 }
 
 func (e APIError) Error() string {
 	return fmt.Sprintf("granola api returned %d", e.StatusCode)
-}
-
-func defaultString(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }

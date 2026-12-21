@@ -80,3 +80,13 @@ func TestNoteFromDocumentExtractsRawNotesAndSummary(t *testing.T) {
 		t.Fatalf("summary text not extracted: %#v", note.SummaryText)
 	}
 }
+
+func TestPanelAndNoteContentUseDifferentTrees(t *testing.T) {
+	raw := json.RawMessage(`{"content":[{"text":"first","children":[{"text":"child"}]},{"content":[{"text":"last"}]}]}`)
+	if got := panelText(raw); got == nil || *got != "first\nlast" {
+		t.Fatalf("panel text = %v", got)
+	}
+	if got := textFromJSON(raw, "plain"); got == nil || *got != "first\nchild\nlast" {
+		t.Fatalf("note text = %v", got)
+	}
+}

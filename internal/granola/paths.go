@@ -5,10 +5,7 @@ import (
 	"path/filepath"
 )
 
-const (
-	DefaultAppPath = "/Applications/Granola.app"
-	BundleID       = "com.granola.app"
-)
+const DefaultAppPath = "/Applications/Granola.app"
 
 type ProfilePaths struct {
 	Root                string `json:"root"`

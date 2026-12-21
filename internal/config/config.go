@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	ckconfig "github.com/openclaw/crawlkit/config"
+	"github.com/openclaw/graincrawl/internal/granola"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -83,8 +84,8 @@ func Defaults() (Config, string, error) {
 			SnapshotDir: filepath.Join(paths.BaseDir, "snapshots"),
 		},
 		Granola: GranolaConfig{
-			ProfilePath:       envOr("GRAINCRAWL_GRANOLA_PROFILE", defaultGranolaProfile()),
-			AppPath:           "/Applications/Granola.app",
+			ProfilePath:       envOr("GRAINCRAWL_GRANOLA_PROFILE", granola.DefaultProfilePath()),
+			AppPath:           granola.DefaultAppPath,
 			PreferredSource:   envOr("GRAINCRAWL_SOURCE", "private-api"),
 			AllowPrivateAPI:   envBool("GRAINCRAWL_ALLOW_PRIVATE_API", true),
 			AllowPublicAPI:    envBool("GRAINCRAWL_ALLOW_PUBLIC_API", false),
@@ -113,16 +114,13 @@ func Defaults() (Config, string, error) {
 }
 
 func Load(path string) (Config, string, error) {
-	cfg, defaultPath, err := Defaults()
+	cfg, _, err := Defaults()
 	if err != nil {
 		return Config{}, "", err
 	}
 	resolved, err := App().ResolveConfigPath(path)
 	if err != nil {
 		return Config{}, "", err
-	}
-	if resolved == "" {
-		resolved = defaultPath
 	}
 	if b, err := os.ReadFile(resolved); err == nil {
 		if err := toml.Unmarshal(b, &cfg); err != nil {
@@ -173,12 +171,4 @@ func envBool(name string, fallback bool) bool {
 	default:
 		return fallback
 	}
-}
-
-func defaultGranolaProfile() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Application Support", "Granola")
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/openclaw/graincrawl/internal/model"
@@ -23,8 +24,8 @@ func parseSyncOptions(args []string) (syncer.Options, error) {
 	if surface, ok := flagValue(args, "--unlock"); ok {
 		opts.UnlockSurface = surface
 	}
-	opts.SkipTranscripts = hasFlag(args, "--no-transcripts")
-	opts.SkipPanels = hasFlag(args, "--no-panels")
+	opts.SkipTranscripts = slices.Contains(args, "--no-transcripts")
+	opts.SkipPanels = slices.Contains(args, "--no-panels")
 	return opts, nil
 }
 
@@ -38,8 +39,6 @@ func parseLimit(args []string, fallback int) int {
 }
 
 func parseOutDir(args []string) string {
-	if out, ok := flagValue(args, "--out"); ok {
-		return out
-	}
-	return ""
+	out, _ := flagValue(args, "--out")
+	return out
 }

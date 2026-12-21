@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -13,8 +12,7 @@ import (
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
-func (a App) runMetadata(ctx context.Context, w io.Writer, flags GlobalFlags) error {
-	_ = ctx
+func runMetadata(w io.Writer, flags GlobalFlags) error {
 	cfg, configPath, err := config.Load(flags.ConfigPath)
 	if err != nil {
 		return err

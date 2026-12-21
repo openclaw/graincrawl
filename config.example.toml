@@ -1,13 +1,14 @@
 version = 1
 
+# Omit paths to use the defaults from graincrawl init. Use absolute paths for overrides.
 [paths]
-db_path = "~/.config/graincrawl/graincrawl.db"
-cache_dir = "~/.cache/graincrawl"
-log_dir = "~/.local/state/graincrawl/logs"
-snapshot_dir = "~/.config/graincrawl/snapshots"
+# db_path = "/Users/example/.config/graincrawl/graincrawl.db"
+# cache_dir = "/Users/example/.cache/graincrawl"
+# log_dir = "/Users/example/.local/state/graincrawl/logs"
+# snapshot_dir = "/Users/example/.config/graincrawl/snapshots"
 
 [granola]
-profile_path = "~/Library/Application Support/Granola"
+# profile_path = "/Users/example/Library/Application Support/Granola"
 app_path = "/Applications/Granola.app"
 preferred_source = "private-api"
 allow_private_api = true

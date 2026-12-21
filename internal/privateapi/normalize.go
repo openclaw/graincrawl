@@ -55,28 +55,6 @@ func NoteFromDocument(doc Document, now time.Time) (model.Note, error) {
 	return note, nil
 }
 
-func TranscriptToModel(chunk TranscriptChunk) (model.TranscriptChunk, error) {
-	start, err := timeutil.Parse(chunk.StartTimestamp)
-	if err != nil {
-		return model.TranscriptChunk{}, err
-	}
-	end, err := timeutil.Parse(chunk.EndTimestamp)
-	if err != nil {
-		return model.TranscriptChunk{}, err
-	}
-	return model.TranscriptChunk{
-		ID:                chunk.ID,
-		DocumentID:        chunk.DocumentID,
-		StartTimestamp:    start,
-		EndTimestamp:      end,
-		Source:            chunk.Source,
-		IsFinal:           chunk.IsFinal,
-		TranscriberUserID: chunk.TranscriberUserID,
-		Text:              chunk.Text,
-		PayloadHash:       hashutil.JSON(chunk),
-	}, nil
-}
-
 func PanelToModel(panel Panel) (model.Panel, error) {
 	created, err := timeutil.Parse(panel.CreatedAt)
 	if err != nil {
@@ -90,18 +68,13 @@ func PanelToModel(panel Panel) (model.Panel, error) {
 	if err != nil {
 		return model.Panel{}, err
 	}
-	content := ""
-	if len(panel.Content) > 0 {
-		content = string(panel.Content)
-	}
-	plain := panelText(panel.Content)
 	modelPanel := model.Panel{
 		ID:           panel.ID,
 		DocumentID:   panel.DocumentID,
 		Title:        panel.Title,
 		TemplateSlug: panel.TemplateSlug,
-		ContentPlain: plain,
-		ContentJSON:  content,
+		ContentPlain: panelText(panel.Content),
+		ContentJSON:  string(panel.Content),
 		CreatedAt:    created,
 		UpdatedAt:    updated,
 		LastViewedAt: viewed,
@@ -124,40 +97,16 @@ func panelText(raw json.RawMessage) *string {
 	if len(raw) == 0 {
 		return nil
 	}
-	var walk func(any, *[]string)
-	var parts []string
-	walk = func(v any, out *[]string) {
-		switch x := v.(type) {
-		case map[string]any:
-			if text, ok := x["text"].(string); ok && text != "" {
-				*out = append(*out, text)
-			}
-			if children, ok := x["content"].([]any); ok {
-				for _, child := range children {
-					walk(child, out)
-				}
-			}
-		case []any:
-			for _, child := range x {
-				walk(child, out)
-			}
-		}
-	}
 	var decoded any
-	if json.Unmarshal(raw, &decoded) == nil {
-		walk(decoded, &parts)
+	if json.Unmarshal(raw, &decoded) != nil {
+		return nil
 	}
+	var parts []string
+	collectText(decoded, &parts, true)
 	if len(parts) == 0 {
 		return nil
 	}
-	text := ""
-	for i, part := range parts {
-		if i > 0 {
-			text += "\n"
-		}
-		text += part
-	}
-	return &text
+	return new(strings.Join(parts, "\n"))
 }
 
 func firstStringPtr(values ...*string) *string {
@@ -193,30 +142,28 @@ func textForKeys(value any, keys []string) string {
 				return text
 			}
 		}
-		var parts []string
-		collectText(v, &parts)
-		return strings.Join(parts, "\n")
-	default:
-		var parts []string
-		collectText(v, &parts)
-		return strings.Join(parts, "\n")
 	}
+	var parts []string
+	collectText(value, &parts, false)
+	return strings.Join(parts, "\n")
 }
 
-func collectText(value any, parts *[]string) {
+func collectText(value any, parts *[]string, panel bool) {
 	switch v := value.(type) {
 	case map[string]any:
 		if text, ok := v["text"].(string); ok && text != "" {
 			*parts = append(*parts, text)
 		}
-		for _, key := range []string{"content", "children"} {
-			if child, ok := v[key]; ok {
-				collectText(child, parts)
-			}
+		if panel {
+			children, _ := v["content"].([]any)
+			collectText(children, parts, true)
+			return
 		}
+		collectText(v["content"], parts, false)
+		collectText(v["children"], parts, false)
 	case []any:
 		for _, item := range v {
-			collectText(item, parts)
+			collectText(item, parts, panel)
 		}
 	}
 }

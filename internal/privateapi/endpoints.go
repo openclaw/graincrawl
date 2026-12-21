@@ -1,23 +1,24 @@
 package privateapi
 
-import "context"
+import (
+	"context"
+	"slices"
+
+	"github.com/openclaw/graincrawl/internal/granola"
+)
 
 func (c Client) GetDocuments(ctx context.Context, req DocumentsRequest) (DocumentsResponse, error) {
 	var out DocumentsResponse
-	err := c.Do(ctx, "/v2/get-documents", req, &out)
+	err := c.post(ctx, "/v2/get-documents", req, &out)
 	return out, err
 }
 
 func (c Client) GetDocumentsBatch(ctx context.Context, ids []string) (BatchResponse, error) {
 	var out BatchResponse
 	const batchSize = 50
-	for start := 0; start < len(ids); start += batchSize {
-		end := start + batchSize
-		if end > len(ids) {
-			end = len(ids)
-		}
+	for batchIDs := range slices.Chunk(ids, batchSize) {
 		var batch BatchResponse
-		if err := c.Do(ctx, "/v1/get-documents-batch", BatchRequest{DocumentIDs: ids[start:end]}, &batch); err != nil {
+		if err := c.post(ctx, "/v1/get-documents-batch", BatchRequest{DocumentIDs: batchIDs}, &batch); err != nil {
 			return out, err
 		}
 		out.Docs = append(out.Docs, batch.Docs...)
@@ -25,14 +26,14 @@ func (c Client) GetDocumentsBatch(ctx context.Context, ids []string) (BatchRespo
 	return out, nil
 }
 
-func (c Client) GetDocumentTranscript(ctx context.Context, id string) ([]TranscriptChunk, error) {
-	var out []TranscriptChunk
-	err := c.Do(ctx, "/v1/get-document-transcript", TranscriptRequest{DocumentID: id}, &out)
+func (c Client) GetDocumentTranscript(ctx context.Context, id string) ([]granola.TranscriptChunk, error) {
+	var out []granola.TranscriptChunk
+	err := c.post(ctx, "/v1/get-document-transcript", documentRequest{DocumentID: id}, &out)
 	return out, err
 }
 
 func (c Client) GetDocumentPanels(ctx context.Context, id string) ([]Panel, error) {
 	var out []Panel
-	err := c.Do(ctx, "/v1/get-document-panels", PanelsRequest{DocumentID: id}, &out)
+	err := c.post(ctx, "/v1/get-document-panels", documentRequest{DocumentID: id}, &out)
 	return out, err
 }

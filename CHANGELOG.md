@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Register Zsh completion when sourced and complete `check-update` and only supported sync sources in Bash and Zsh.
+
 - Give routine dependency updates a seven-day Dependabot cooldown.
 
 - Select Go 1.27.5 for builds and CI to fix reachable standard-library vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051, and GO-2026-7052 while retaining the Go 1.27.4 minimum.

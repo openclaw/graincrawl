@@ -59,12 +59,8 @@ func TranscriptToModel(noteID string, transcript Transcript, occurrence int) (mo
 		Source:         transcript.Speaker.Source,
 		IsFinal:        true,
 		Text:           transcript.Text,
-		PayloadHash:    TranscriptHash(transcript),
+		PayloadHash:    hashutil.JSON(transcript),
 	}, nil
-}
-
-func TranscriptHash(transcript Transcript) string {
-	return hashutil.JSON(transcript)
 }
 
 func TranscriptIdentityHash(transcript Transcript) string {

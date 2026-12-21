@@ -25,11 +25,11 @@ func (s *Store) ReadOnlyQuery(ctx context.Context, query string) ([]string, [][]
 	if !IsReadOnlySQL(query) {
 		return nil, nil, errors.New("only read-only sql is allowed")
 	}
-	db, closeFn, err := s.openReadOnlyDB()
+	db, err := s.openReadOnlyDB()
 	if err != nil {
 		return nil, nil, err
 	}
-	defer closeFn()
+	defer db.Close()
 	return queryRows(ctx, db, query)
 }
 
@@ -44,10 +44,10 @@ func IsReadOnlySQL(query string) bool {
 	return false
 }
 
-func (s *Store) openReadOnlyDB() (*sql.DB, func(), error) {
+func (s *Store) openReadOnlyDB() (*sql.DB, error) {
 	path := strings.TrimSpace(s.Path())
 	if path == "" {
-		return nil, nil, errors.New("store path is empty")
+		return nil, errors.New("store path is empty")
 	}
 	dsn := (&url.URL{
 		Scheme: "file",
@@ -59,11 +59,11 @@ func (s *Store) openReadOnlyDB() (*sql.DB, func(), error) {
 	}).String()
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	return db, func() { _ = db.Close() }, nil
+	return db, nil
 }
 
 func queryRows(ctx context.Context, db *sql.DB, query string) ([]string, [][]string, error) {
@@ -83,14 +83,14 @@ func queryRows(ctx context.Context, db *sql.DB, query string) ([]string, [][]str
 		return nil, nil, errors.New("query returned no columns")
 	}
 	out := make([][]string, 0)
+	values := make([]any, len(cols))
+	ptrs := make([]any, len(cols))
+	for i := range values {
+		ptrs[i] = &values[i]
+	}
 	for rows.Next() {
 		if len(out) >= queryRowLimit {
 			return nil, nil, fmt.Errorf("query returned more than %d rows", queryRowLimit)
-		}
-		values := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range values {
-			ptrs[i] = &values[i]
 		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, nil, err

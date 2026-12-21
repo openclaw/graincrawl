@@ -3,7 +3,7 @@
 VERSION ?= 0.0.0-dev
 TAG ?=
 ARCHIVES ?=
-GORELEASER := GOWORK=off go run github.com/goreleaser/goreleaser/v2@v2.20.2
+GORELEASER := GOWORK=off go run github.com/goreleaser/goreleaser/v2@v2.20.6
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w \
@@ -39,11 +39,11 @@ deps: ## Verify module metadata and known vulnerabilities.
 	GOWORK=off go mod verify
 	$(MAKE) tidy
 	git diff --exit-code -- go.mod go.sum
-	GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+	GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 lint: vet ## Run static analysis enforced by CI.
 	@output_file="$$(mktemp)"; trap 'rm -f "$$output_file"' EXIT; \
-	if ! GOWORK=off go run golang.org/x/tools/cmd/deadcode@v0.53.0 -test ./... > "$$output_file"; then \
+	if ! GOWORK=off go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... > "$$output_file"; then \
 		cat "$$output_file"; exit 1; \
 	fi; \
 	if [ -s "$$output_file" ]; then cat "$$output_file"; exit 1; fi
@@ -57,17 +57,7 @@ check: ## Run every local gate enforced by CI.
 	$(MAKE) snapshot
 
 smoke: build ## Smoke-test the CLI control surface in isolated directories.
-	set -eu; \
-	tmp="$$(mktemp -d)"; \
-	trap 'rm -rf "$$tmp"' EXIT; \
-	cfg="$$tmp/config.toml"; \
-	db="$$tmp/graincrawl.db"; \
-	mkdir -p "$$tmp/home" "$$tmp/xdg-config" "$$tmp/xdg-cache" "$$tmp/xdg-state"; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" GRAINCRAWL_DB_PATH="$$db" ./bin/graincrawl --config "$$cfg" init --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" metadata --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" status --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" tui --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" snapshot create --out "$$tmp/snapshot" --json
+	bash scripts/smoke.sh
 
 snapshot: ## Build credential-free snapshot artifacts without publishing.
 	$(GORELEASER) release --snapshot --clean --skip=publish

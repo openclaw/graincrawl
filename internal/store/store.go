@@ -49,45 +49,18 @@ func ensureDeletionColumns(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("begin deletion migration: %w", err)
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
-	columns := map[string][]string{
-		"notes": {
-			"deletion_source TEXT",
-			"deletion_reason TEXT",
-		},
-		"transcript_chunks": {
-			"deleted_at TEXT",
-			"deletion_source TEXT",
-			"deletion_reason TEXT",
-		},
-		"document_panels": {
-			"deleted_at TEXT",
-			"deletion_source TEXT",
-			"deletion_reason TEXT",
-		},
-		"source_objects": {
-			"deleted_at TEXT",
-			"deletion_source TEXT",
-			"deletion_reason TEXT",
-		},
-	}
-	for table, definitions := range columns {
-		for _, definition := range definitions {
-			column := definition[:len(definition)-len(" TEXT")]
+	defer tx.Rollback()
+	for _, table := range append([]string{"notes"}, childTables...) {
+		for _, column := range []string{"deleted_at", "deletion_source", "deletion_reason"} {
 			var exists int
-			query := fmt.Sprintf("SELECT count(*) FROM pragma_table_info(%q) WHERE name = ?", table)
-			if err := tx.QueryRowContext(ctx, query, column).Scan(&exists); err != nil {
+			const query = "SELECT count(*) FROM pragma_table_info(?) WHERE name = ?"
+			if err := tx.QueryRowContext(ctx, query, table, column).Scan(&exists); err != nil {
 				return fmt.Errorf("inspect %s.%s: %w", table, column, err)
 			}
 			if exists != 0 {
 				continue
 			}
-			stmt := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", ckstore.QuoteIdent(table), definition)
+			stmt := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s TEXT", ckstore.QuoteIdent(table), ckstore.QuoteIdent(column))
 			if _, err := tx.ExecContext(ctx, stmt); err != nil {
 				return fmt.Errorf("add %s.%s: %w", table, column, err)
 			}
@@ -99,7 +72,6 @@ func ensureDeletionColumns(ctx context.Context, db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit deletion migration: %w", err)
 	}
-	committed = true
 	return nil
 }
 

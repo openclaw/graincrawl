@@ -1,4 +1,4 @@
-# graincrawl 🌾 — Granola, gathered locally.
+# graincrawl
 
 <img src="docs/graincrawl_banner.jpg" alt="graincrawl banner"/>
 
@@ -91,7 +91,7 @@ See the [command reference](docs/commands.md) for every command, flags, JSON out
 
 ## Configuration
 
-`graincrawl init` writes a private config file and creates the archive directories. Use `--config <path>` or `GRAINCRAWL_CONFIG` to select another config, and start from [`config.example.toml`](config.example.toml) when you need custom source, path, sync, or security settings.
+`graincrawl init` writes a private config file and creates the archive directories. Use `--config <path>` or `GRAINCRAWL_CONFIG` to select another config, and start from [`config.example.toml`](config.example.toml) when you need custom source, path, sync, or security settings. Use absolute paths inside TOML. The shell does not expand `~` in the file.
 
 Passive update checks run at most once every 24 hours during interactive use. They are skipped for JSON output, CI, non-terminal stderr, and development builds. Set `GRAINCRAWL_NO_UPDATE_CHECK=1` or `CRAWLKIT_NO_UPDATE_CHECK=1` to disable them.
 

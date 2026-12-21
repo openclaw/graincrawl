@@ -54,7 +54,7 @@ jobs:
             env HOME="$smoke/$goarch" XDG_CONFIG_HOME="$smoke/$goarch/config" \
               XDG_CACHE_HOME="$smoke/$goarch/cache" XDG_STATE_HOME="$smoke/$goarch/state" \
               GRAINCRAWL_NO_UPDATE_CHECK=1 /usr/bin/arch -"$exec_arch" \
-              ./bin/graincrawl --json version | grep -q '"version"'
+              ./bin/graincrawl --json version | grep -F '"version"' >/dev/null
           done
 
   test:
@@ -82,7 +82,7 @@ jobs:
           git diff --exit-code -- go.mod go.sum
 
       - name: Install govulncheck
-        run: GOWORK=off go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        run: GOWORK=off go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: Run govulncheck
         run: GOWORK=off "$(go env GOPATH)/bin/govulncheck" ./...
@@ -99,7 +99,7 @@ jobs:
         run: GOWORK=off go vet ./...
 
       - name: Install deadcode
-        run: GOWORK=off go install golang.org/x/tools/cmd/deadcode@v0.53.0
+        run: GOWORK=off go install golang.org/x/tools/cmd/deadcode@v0.54.0
 
       - name: Deadcode
         run: |
@@ -120,25 +120,7 @@ jobs:
             -o bin/graincrawl ./cmd/graincrawl
 
       - name: Smoke test CLI control surface
-        run: |
-          set -euo pipefail
-          output="$(./bin/graincrawl --help 2>&1)"
-          printf '%s\n' "$output"
-          printf '%s' "$output" | grep -q "graincrawl archives Granola"
-          printf '%s' "$output" | grep -q "metadata"
-          printf '%s' "$output" | grep -q "tui"
-          version_output="$(./bin/graincrawl --json version)"
-          printf '%s\n' "$version_output"
-          printf '%s\n' "$version_output" | grep -q '"version"'
-          tmp="$RUNNER_TEMP/graincrawl-smoke"
-          cfg="$tmp/config.toml"
-          db="$tmp/graincrawl.db"
-          mkdir -p "$tmp/home" "$tmp/xdg-config" "$tmp/xdg-cache" "$tmp/xdg-state"
-          env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" GRAINCRAWL_DB_PATH="$db" ./bin/graincrawl --config "$cfg" --json init | grep -q '"config_path"'
-          env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json metadata | grep -q '"schema_version"'
-          env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json status | grep -q '"databases"'
-          env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json tui | grep -q '^\['
-          env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg-config" XDG_CACHE_HOME="$tmp/xdg-cache" XDG_STATE_HOME="$tmp/xdg-state" ./bin/graincrawl --config "$cfg" --json snapshot create --out "$tmp/snapshot" | grep -q '"manifest"'
+        run: bash scripts/smoke.sh
 
   validation-status:
     name: ${{ matrix.check }}
@@ -174,7 +156,7 @@ jobs:
             .github/workflows/ci.yml
 
       - name: Snapshot release build
-        uses: goreleaser/goreleaser-action@v7.2.3
+        uses: goreleaser/goreleaser-action@v7.3.0
         with:
           distribution: goreleaser
           version: "~> v2"

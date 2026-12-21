@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,11 +41,9 @@ func Export(ctx context.Context, st *store.Store, opts Options) (Manifest, error
 
 func Import(ctx context.Context, st *store.Store, opts Options) (Manifest, error) {
 	importOpts := cksnapshot.ImportOptions{
-		DB:      st.DB(),
-		RootDir: opts.RootDir,
-		AfterImport: func(ctx context.Context, tx *sql.Tx) error {
-			return store.ReconcileTombstones(ctx, tx)
-		},
+		DB:          st.DB(),
+		RootDir:     opts.RootDir,
+		AfterImport: store.ReconcileTombstones,
 	}
 	if opts.Replace {
 		importOpts.DeleteTables = Tables
@@ -69,27 +68,16 @@ func mergeRow(ctx context.Context, tx *sql.Tx, table string, row map[string]any)
 	if !ok {
 		return fmt.Errorf("snapshot contains unsupported table %q", table)
 	}
-	cols := make([]string, 0, len(row))
-	for col := range row {
-		cols = append(cols, col)
-	}
-	sort.Strings(cols)
+	cols := slices.Sorted(maps.Keys(row))
 	quoted := make([]string, 0, len(cols))
 	holders := make([]string, 0, len(cols))
 	args := make([]any, 0, len(cols))
 	updates := make([]string, 0, 3)
-	keySet := make(map[string]struct{}, len(keys))
-	for _, key := range keys {
-		keySet[key] = struct{}{}
-	}
 	for _, col := range cols {
 		quotedCol := ckstore.QuoteIdent(col)
 		quoted = append(quoted, quotedCol)
 		holders = append(holders, "?")
 		args = append(args, row[col])
-		if _, isKey := keySet[col]; isKey {
-			continue
-		}
 		switch col {
 		case "deleted_at":
 			updates = append(updates, fmt.Sprintf("%s=COALESCE(%s.%s, excluded.%s)", quotedCol, ckstore.QuoteIdent(table), quotedCol, quotedCol))
@@ -117,8 +105,5 @@ func mergeRow(ctx context.Context, tx *sql.Tx, table string, row map[string]any)
 }
 
 func DefaultDir(root string, now time.Time) string {
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
 	return filepath.Join(root, "snapshot-"+now.UTC().Format("20060102T150405Z"))
 }

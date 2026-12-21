@@ -8,8 +8,10 @@ import (
 	"github.com/openclaw/graincrawl/internal/output"
 )
 
+const completionSources = "private-api desktop-cache public-api"
+
 var completionCommands = []string{
-	"version", "init", "doctor", "metadata", "status", "sync", "refresh",
+	"version", "check-update", "init", "doctor", "metadata", "status", "sync", "refresh",
 	"runs", "notes", "search", "sql", "note", "transcripts", "panels", "people", "workspaces",
 	"sources", "unlock", "secrets", "export", "snapshot", "import", "tui",
 	"completion", "help",
@@ -48,7 +50,7 @@ _graincrawl_completions()
   prev="${COMP_WORDS[COMP_CWORD-1]}"
   commands="%s"
   global_flags="--json --config --help -h"
-  sources="private-api desktop-cache public-api companion-cli opfs"
+  sources="%s"
 
   case "${prev}" in
     --source)
@@ -73,15 +75,17 @@ _graincrawl_completions()
   COMPREPLY=( $(compgen -W "${global_flags} --source --limit --unlock --out --no-transcripts --no-panels" -- "${cur}") )
 }
 complete -F _graincrawl_completions graincrawl
-`, commands)
+`, commands, completionSources)
 }
 
 func zshCompletion() string {
 	commands := strings.Join(completionCommands, " ")
 	return fmt.Sprintf(`#compdef graincrawl
 _graincrawl() {
-  local -a commands
-  commands=(${(z)${:-%q}})
+  local context state state_descr
+  local -a line commands
+  local -A opt_args
+  commands=(%s)
   _arguments \
     '--json[write JSON output]' \
     '--config[config file]:config file:_files' \
@@ -93,9 +97,9 @@ _graincrawl() {
       _describe 'command' commands
       ;;
     args)
-      case $words[2] in
+      case $line[1] in
         sync|refresh)
-          _arguments '--source[source adapter]:(private-api desktop-cache public-api companion-cli opfs)' '--limit[limit]:limit:' '--unlock[explicit unlock surface]:(encrypted-json)' '--no-transcripts[skip transcripts]' '--no-panels[skip panels]'
+          _arguments '--source[source adapter]:source:(%s)' '--limit[limit]:limit:' '--unlock[explicit unlock surface]:surface:(encrypted-json)' '--no-transcripts[skip transcripts]' '--no-panels[skip panels]'
           ;;
         export|snapshot)
           _arguments '--out[output directory]:directory:_files -/'
@@ -107,6 +111,10 @@ _graincrawl() {
       ;;
   esac
 }
-_graincrawl "$@"
-`, commands)
+if [[ $funcstack[1] == _graincrawl ]]; then
+  _graincrawl "$@"
+else
+  compdef _graincrawl graincrawl
+fi
+`, commands, completionSources)
 }

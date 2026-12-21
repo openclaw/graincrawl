@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openclaw/graincrawl/internal/granola"
 	"github.com/openclaw/graincrawl/internal/hashutil"
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/store"
@@ -25,7 +26,7 @@ func retainSourceObject(ctx context.Context, st *store.Store, source model.Sourc
 		SourceID:    sourceID,
 		DocumentID:  documentID,
 		PayloadJSON: string(data),
-		PayloadHash: hashutil.JSON(payload),
+		PayloadHash: hashutil.String(string(data)),
 		ObservedAt:  observed,
 	})
 }
@@ -54,10 +55,23 @@ func retainPeople(ctx context.Context, st *store.Store, source model.Source, doc
 }
 
 func stringField(value map[string]any, key string) string {
-	raw, ok := value[key]
-	if !ok {
-		return ""
-	}
-	text, _ := raw.(string)
+	text, _ := value[key].(string)
 	return text
+}
+
+func archiveTranscript(ctx context.Context, st *store.Store, result *Result, documentID string, chunks []granola.TranscriptChunk, observed time.Time) error {
+	for _, chunk := range chunks {
+		if err := retainSourceObject(ctx, st, result.Source, "transcript_chunk", chunk.ID, documentID, chunk, observed); err != nil {
+			return err
+		}
+		normalized, err := chunk.Normalize()
+		if err != nil {
+			return err
+		}
+		if err := st.UpsertTranscriptChunk(ctx, normalized); err != nil {
+			return err
+		}
+		result.Transcripts++
+	}
+	return nil
 }

@@ -23,16 +23,14 @@ func TestSyncPublicRejectsPaginationCycles(t *testing.T) {
 					http.Error(w, "pagination did not stop", http.StatusInternalServerError)
 					return
 				}
-				t.Logf("GET %s -> cursor=%q, hasMore=true, notes=[]", r.URL.RequestURI(), cursors[i])
 				writeJSON(t, w, fmt.Sprintf(`{"notes":[],"hasMore":true,"cursor":%q}`, cursors[i]))
 			}))
 			defer srv.Close()
 			ctx := context.Background()
 			st := openSyncTestStore(t, ctx, filepath.Join(t.TempDir(), "archive.db"))
-			var err error
 			defer st.Close()
 			client := &publicapi.Client{BaseURL: srv.URL, RequestInterval: -1}
-			_, err = syncPublic(ctx, client, st, Options{})
+			_, err := syncPublic(ctx, client, st, Options{})
 			if err == nil || !strings.Contains(err.Error(), "invalid pagination cursor") {
 				t.Fatalf("cycle error = %v", err)
 			}
@@ -40,7 +38,6 @@ func TestSyncPublicRejectsPaginationCycles(t *testing.T) {
 				t.Fatalf("requested %d pages, want %d", got, len(cursors))
 			}
 			assertNoOKSyncRun(t, ctx, st)
-			t.Logf("requests=%d, sync_error=%q; no successful sync run recorded", requests.Load(), err)
 		})
 	}
 }

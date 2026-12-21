@@ -15,6 +15,8 @@ const (
 	DeletionReasonLegacyField  = "legacy-deleted-at"
 )
 
+var childTables = []string{"transcript_chunks", "document_panels", "source_objects"}
+
 type Deletion struct {
 	At     time.Time
 	Source model.Source
@@ -22,42 +24,24 @@ type Deletion struct {
 }
 
 func ReconcileTombstones(ctx context.Context, tx *sql.Tx) error {
-	statements := []string{
-		`UPDATE notes
-SET deletion_source=COALESCE(NULLIF(deletion_source, ''), NULLIF(source, ''), 'unknown'),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), ?)
-WHERE deleted_at IS NOT NULL`,
-		`UPDATE document_panels
-SET deletion_source=COALESCE(NULLIF(deletion_source, ''), NULLIF(source, ''), 'unknown'),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), ?)
-WHERE deleted_at IS NOT NULL`,
-		`UPDATE source_objects
-SET deletion_source=COALESCE(NULLIF(deletion_source, ''), NULLIF(source, ''), 'unknown'),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), ?)
-WHERE deleted_at IS NOT NULL`,
-		`UPDATE transcript_chunks
-SET deleted_at=COALESCE(deleted_at, (SELECT deleted_at FROM notes WHERE notes.id = transcript_chunks.document_id)),
-    deletion_source=COALESCE(NULLIF(deletion_source, ''), (SELECT deletion_source FROM notes WHERE notes.id = transcript_chunks.document_id)),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), (SELECT deletion_reason FROM notes WHERE notes.id = transcript_chunks.document_id))
-WHERE EXISTS (SELECT 1 FROM notes WHERE notes.id = transcript_chunks.document_id AND notes.deleted_at IS NOT NULL)`,
-		`UPDATE document_panels
-SET deleted_at=COALESCE(deleted_at, (SELECT deleted_at FROM notes WHERE notes.id = document_panels.document_id)),
-    deletion_source=COALESCE(NULLIF(deletion_source, ''), (SELECT deletion_source FROM notes WHERE notes.id = document_panels.document_id)),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), (SELECT deletion_reason FROM notes WHERE notes.id = document_panels.document_id))
-WHERE EXISTS (SELECT 1 FROM notes WHERE notes.id = document_panels.document_id AND notes.deleted_at IS NOT NULL)`,
-		`UPDATE source_objects
-SET deleted_at=COALESCE(deleted_at, (SELECT deleted_at FROM notes WHERE notes.id = source_objects.document_id)),
-    deletion_source=COALESCE(NULLIF(deletion_source, ''), (SELECT deletion_source FROM notes WHERE notes.id = source_objects.document_id)),
-    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), (SELECT deletion_reason FROM notes WHERE notes.id = source_objects.document_id))
-WHERE EXISTS (SELECT 1 FROM notes WHERE notes.id = source_objects.document_id AND notes.deleted_at IS NOT NULL)`,
-	}
-	for index, statement := range statements {
-		var args []any
-		if index < 3 {
-			args = []any{DeletionReasonLegacyField}
+	legacyTables := []string{"notes", "document_panels", "source_objects"}
+	for i, table := range legacyTables {
+		_, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s
+			SET deletion_source=COALESCE(NULLIF(deletion_source, ''), NULLIF(source, ''), 'unknown'),
+			    deletion_reason=COALESCE(NULLIF(deletion_reason, ''), ?)
+			WHERE deleted_at IS NOT NULL`, table), DeletionReasonLegacyField)
+		if err != nil {
+			return fmt.Errorf("reconcile tombstones step %d: %w", i+1, err)
 		}
-		if _, err := tx.ExecContext(ctx, statement, args...); err != nil {
-			return fmt.Errorf("reconcile tombstones step %d: %w", index+1, err)
+	}
+	for i, table := range childTables {
+		_, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE %s AS child
+			SET deleted_at=COALESCE(child.deleted_at, notes.deleted_at),
+			    deletion_source=COALESCE(NULLIF(child.deletion_source, ''), notes.deletion_source),
+			    deletion_reason=COALESCE(NULLIF(child.deletion_reason, ''), notes.deletion_reason)
+			FROM notes WHERE notes.id = child.document_id AND notes.deleted_at IS NOT NULL`, table))
+		if err != nil {
+			return fmt.Errorf("reconcile tombstones step %d: %w", len(legacyTables)+i+1, err)
 		}
 	}
 	return nil
@@ -96,12 +80,7 @@ func (s *Store) TombstoneDocument(ctx context.Context, documentID string, deleti
 	if err != nil {
 		return fmt.Errorf("begin tombstone: %w", err)
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
+	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO notes (
   id, type, created_at, updated_at, deleted_at, source, last_seen_at,
@@ -115,7 +94,7 @@ ON CONFLICT(id) DO UPDATE SET
 		string(deletion.Source), deletion.Reason); err != nil {
 		return fmt.Errorf("tombstone note %s: %w", documentID, err)
 	}
-	for _, table := range []string{"transcript_chunks", "document_panels", "source_objects"} {
+	for _, table := range childTables {
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`
 UPDATE %s
 SET deleted_at=COALESCE(deleted_at, ?),
@@ -128,6 +107,5 @@ WHERE document_id = ?`, table), deletedAt, string(deletion.Source), deletion.Rea
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit tombstone: %w", err)
 	}
-	committed = true
 	return nil
 }

@@ -110,18 +110,8 @@ func syncPrivateWithMessage(ctx context.Context, client privateapi.Client, st *s
 			if err != nil {
 				return result, err
 			}
-			for _, chunk := range chunks {
-				if err := retainSourceObject(ctx, st, source, "transcript_chunk", chunk.ID, doc.ID, chunk, now); err != nil {
-					return result, err
-				}
-				modelChunk, err := privateapi.TranscriptToModel(chunk)
-				if err != nil {
-					return result, err
-				}
-				if err := st.UpsertTranscriptChunk(ctx, modelChunk); err != nil {
-					return result, err
-				}
-				result.Transcripts++
+			if err := archiveTranscript(ctx, st, &result, doc.ID, chunks, now); err != nil {
+				return result, err
 			}
 		}
 		if opts.IncludePanels {

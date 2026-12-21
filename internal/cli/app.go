@@ -47,10 +47,8 @@ func (a App) Run(ctx context.Context, args []string) error {
 	case "doctor":
 		return a.runDoctor(ctx, stdout, flags)
 	case "metadata":
-		return a.runMetadata(ctx, stdout, flags)
-	case "sync":
-		return a.runSync(ctx, stdout, flags, cmdArgs)
-	case "refresh":
+		return runMetadata(stdout, flags)
+	case "sync", "refresh":
 		return a.runSync(ctx, stdout, flags, cmdArgs)
 	case "status":
 		return a.runStatus(ctx, stdout, flags)
@@ -92,8 +90,6 @@ func (a App) Run(ctx context.Context, args []string) error {
 		_, err := io.WriteString(stdout, usage)
 		return err
 	default:
-		_ = ctx
-		_ = cmdArgs
 		return fmt.Errorf("unknown command %q", cmd)
 	}
 }
@@ -108,7 +104,7 @@ func (a App) runSync(ctx context.Context, w io.Writer, flags GlobalFlags, args [
 	if err != nil {
 		return err
 	}
-	opts.DecryptEncryptedJSON = a.encryptedJSONDecryptor()
+	opts.DecryptEncryptedJSON = a.DecryptEncryptedJSON
 	result, err := syncer.Run(ctx, rt.Config, rt.Store, opts)
 	if err != nil {
 		return err
@@ -156,16 +152,13 @@ func (a App) runStatus(ctx context.Context, w io.Writer, flags GlobalFlags) erro
 }
 
 func (a App) runInit(w io.Writer, flags GlobalFlags) error {
-	cfg, defaultPath, err := config.Defaults()
+	cfg, _, err := config.Defaults()
 	if err != nil {
 		return err
 	}
 	path, err := config.App().ResolveConfigPath(flags.ConfigPath)
 	if err != nil {
 		return err
-	}
-	if path == "" {
-		path = defaultPath
 	}
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("config already exists at %s; remove it before running init", path)

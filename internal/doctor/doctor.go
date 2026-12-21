@@ -1,7 +1,6 @@
 package doctor
 
 import (
-	"os"
 	"time"
 
 	"github.com/openclaw/graincrawl/internal/config"
@@ -56,8 +55,8 @@ func Run(cfg config.Config, configPath string, now time.Time) Report {
 			Supabase:          granola.StatFile(paths.Supabase),
 			SupabaseEncrypted: granola.StatFile(paths.SupabaseEncrypted),
 			StorageDEK:        granola.StatFile(paths.StorageDEK),
-			IndexedDB:         statDir(paths.IndexedDB),
-			FileSystem:        statDir(paths.FileSystem),
+			IndexedDB:         granola.StatFile(paths.IndexedDB),
+			FileSystem:        granola.StatFile(paths.FileSystem),
 			CompanionBinary:   granola.StatFile(paths.CompanionBinaryPath),
 		},
 	}
@@ -65,17 +64,16 @@ func Run(cfg config.Config, configPath string, now time.Time) Report {
 		summary := granola.SummarizeToken(tokens, now)
 		report.Token = &summary
 	}
-	report.Unlock.EncryptedJSONRequired = granola.EncryptedNewer(paths.CacheV6, paths.CacheV6Encrypted) || granola.EncryptedNewer(paths.Supabase, paths.SupabaseEncrypted)
+	report.Unlock.EncryptedJSONRequired = granola.EncryptedOnlyState(paths)
 	report.Unlock.PostMigrationState = granola.PostMigrationState(paths)
 	report.Unlock.OPFSPresent = report.Files.IndexedDB.Exists && report.Files.FileSystem.Exists
-	report.Unlock.KeychainMayPrompt = false
 	if report.Unlock.PostMigrationState {
 		report.Diagnostics = append(report.Diagnostics, Diagnostic{
 			Code:     "granola_dek_keychain_migration",
 			Severity: "error",
 			Message:  granola.PostMigrationDiagnostic(report.GranolaApp.Version),
 		})
-	} else if granola.EncryptedOnlyState(paths) {
+	} else if report.Unlock.EncryptedJSONRequired {
 		report.Diagnostics = append(report.Diagnostics, Diagnostic{
 			Code:     "granola_encrypted_only_state",
 			Severity: "warning",
@@ -83,12 +81,4 @@ func Run(cfg config.Config, configPath string, now time.Time) Report {
 		})
 	}
 	return report
-}
-
-func statDir(path string) granola.FileState {
-	state := granola.StatFile(path)
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		state.Exists = true
-	}
-	return state
 }

@@ -117,6 +117,8 @@ graincrawl --json sql "select source, count(*) as notes from notes group by sour
 # bash
 source <(graincrawl completion bash)
 
-# zsh
+# zsh, after initializing completion with autoload -Uz compinit && compinit
 source <(graincrawl completion zsh)
 ```
+
+Both shells complete `check-update` and suggest `private-api`, `desktop-cache`, and `public-api` for `sync --source`. Zsh also supports installing the generated script as `_graincrawl` in a directory on `$fpath` before running `compinit`.

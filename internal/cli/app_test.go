@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -750,14 +751,19 @@ func TestParseSyncOptionsRejectsInvalidLimit(t *testing.T) {
 	}
 }
 
-func TestShellCompletionsIncludeEncryptedJSONUnlock(t *testing.T) {
+func TestShellCompletions(t *testing.T) {
 	for shell, completion := range map[string]string{
 		"bash": bashCompletion(),
 		"zsh":  zshCompletion(),
 	} {
-		for _, want := range []string{"--unlock", "encrypted-json"} {
+		for _, want := range []string{"check-update", "--unlock", "encrypted-json", "private-api", "public-api", "desktop-cache"} {
 			if !strings.Contains(completion, want) {
-				t.Fatalf("%s completion missing %q", shell, want)
+				t.Errorf("%s completion missing %q", shell, want)
+			}
+		}
+		for _, unsupported := range []string{"companion-cli", "opfs"} {
+			if strings.Contains(completion, unsupported) {
+				t.Errorf("%s suggests unsupported source %q", shell, unsupported)
 			}
 		}
 	}
@@ -780,4 +786,20 @@ func writeTestConfig(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return cfgPath
+}
+
+func TestZshCompletionRegistersWhenSourced(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("zsh unavailable")
+	}
+	script := filepath.Join(t.TempDir(), "graincrawl.zsh")
+	if err := os.WriteFile(script, []byte(zshCompletion()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(zsh, "-f", "-c", `autoload -Uz compinit && compinit -i -D && source "$1" && [[ ${_comps[graincrawl]} == _graincrawl ]]`, "--", script)
+	cmd.Env = append(os.Environ(), "HOME="+t.TempDir())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("source completion: %v: %s", err, out)
+	}
 }

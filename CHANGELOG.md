@@ -2,13 +2,19 @@
 
 ## Unreleased
 
-- Register Zsh completion when sourced and complete `check-update` and only supported sync sources in Bash and Zsh.
+## 0.4.12 - 2026-12-21
 
-- Give routine dependency updates a seven-day Dependabot cooldown.
+**Highlights:** Restore Zsh completion, correct Bash and Zsh suggestions, and fix four Go standard-library vulnerabilities.
+
+- Register Zsh completion when sourced and complete `check-update` and only supported sync sources in Bash and Zsh.
 
 - Select Go 1.27.5 for builds and CI to fix reachable standard-library vulnerabilities GO-2026-7038, GO-2026-7049, GO-2026-7051, and GO-2026-7052 while retaining the Go 1.27.4 minimum.
 
+- Reduce the work needed to search notes by checking transcript chunks and panels separately.
+
 - Update CrawlKit to 0.19.1, SQLite to 1.64.0, and compatible terminal, Go support, and memory dependencies; retain Go 1.27.4 and SQLite's matching libc. Thanks @dependabot! #182 #183
+
+- Give routine dependency updates a seven-day Dependabot cooldown.
 
 ## 0.4.11 - 2026-12-05
 

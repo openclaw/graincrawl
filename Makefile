@@ -57,17 +57,7 @@ check: ## Run every local gate enforced by CI.
 	$(MAKE) snapshot
 
 smoke: build ## Smoke-test the CLI control surface in isolated directories.
-	set -eu; \
-	tmp="$$(mktemp -d)"; \
-	trap 'rm -rf "$$tmp"' EXIT; \
-	cfg="$$tmp/config.toml"; \
-	db="$$tmp/graincrawl.db"; \
-	mkdir -p "$$tmp/home" "$$tmp/xdg-config" "$$tmp/xdg-cache" "$$tmp/xdg-state"; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" GRAINCRAWL_DB_PATH="$$db" ./bin/graincrawl --config "$$cfg" init --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" metadata --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" status --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" tui --json; \
-	env HOME="$$tmp/home" XDG_CONFIG_HOME="$$tmp/xdg-config" XDG_CACHE_HOME="$$tmp/xdg-cache" XDG_STATE_HOME="$$tmp/xdg-state" ./bin/graincrawl --config "$$cfg" snapshot create --out "$$tmp/snapshot" --json
+	bash scripts/smoke.sh
 
 snapshot: ## Build credential-free snapshot artifacts without publishing.
 	$(GORELEASER) release --snapshot --clean --skip=publish

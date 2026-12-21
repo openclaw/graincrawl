@@ -15,7 +15,6 @@ func init() {
 	sqlite.MustRegisterDeterministicScalarFunction("unicode_lower", 1, unicodeLower)
 }
 
-// unicodeLower matches strings.ToLower. SQLite lower folds ASCII only.
 func unicodeLower(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 	if len(args) != 1 || args[0] == nil {
 		return nil, nil

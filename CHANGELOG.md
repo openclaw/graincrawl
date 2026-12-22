@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.13 - 2026-12-22
+
+**Highlights:** `sync --help` and `refresh --help` could start a real sync. Both now show usage without opening the archive. #201
+
 - Show help without opening an archive or running a command, including nested commands and sync.
 - Reject blank or missing selections and invalid limits before opening an archive. Accept inline option values such as `--limit=5`.
 

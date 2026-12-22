@@ -670,7 +670,10 @@ func TestParseGlobalFlagsPreservesFreeFormJSONArguments(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flags, rest := parseGlobalFlags(tt.args)
+			flags, rest, err := parseGlobalFlags(tt.args)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if flags.JSON != tt.wantJSON {
 				t.Fatalf("JSON flag = %v, want %v", flags.JSON, tt.wantJSON)
 			}
@@ -682,7 +685,10 @@ func TestParseGlobalFlagsPreservesFreeFormJSONArguments(t *testing.T) {
 }
 
 func TestParseGlobalFlagsDoesNotConsumeCommandConfigArgument(t *testing.T) {
-	flags, rest := parseGlobalFlags([]string{"search", "--config", "foo"})
+	flags, rest, err := parseGlobalFlags([]string{"search", "--config", "foo"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if flags.ConfigPath != "" {
 		t.Fatalf("command argument became global config path: %q", flags.ConfigPath)
 	}
@@ -724,7 +730,7 @@ func TestAppRejectsUnknownCommand(t *testing.T) {
 }
 
 func TestParseSyncOptionsKeepsSkipFlags(t *testing.T) {
-	opts, err := parseSyncOptions([]string{"--source", "desktop-cache", "--limit", "2", "--unlock", "encrypted-json", "--no-transcripts", "--no-panels"})
+	opts, err := parseOptions("sync", []string{"--source", "desktop-cache", "--limit", "2", "--unlock", "encrypted-json", "--no-transcripts", "--no-panels"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -745,8 +751,8 @@ func TestParseSyncOptionsRejectsInvalidLimit(t *testing.T) {
 		{"--limit", "-1"},
 		{"--limit", "many"},
 	} {
-		if _, err := parseSyncOptions(args); err == nil {
-			t.Fatalf("parseSyncOptions(%v) succeeded with invalid limit", args)
+		if _, err := parseOptions("sync", args); err == nil {
+			t.Fatalf("sync %v succeeded with invalid limit", args)
 		}
 	}
 }

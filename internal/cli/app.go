@@ -27,7 +27,10 @@ func (a App) Run(ctx context.Context, args []string) error {
 	if stdout == nil {
 		stdout = io.Discard
 	}
-	flags, rest := parseGlobalFlags(args)
+	flags, rest, err := parseGlobalFlags(args)
+	if err != nil {
+		return err
+	}
 	if flags.Version {
 		return a.runVersion(stdout, flags)
 	}
@@ -36,6 +39,14 @@ func (a App) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	cmd, cmdArgs := rest[0], rest[1:]
+	opts, err := parseOptions(cmd, cmdArgs)
+	if err != nil {
+		return err
+	}
+	if opts.help {
+		_, err := io.WriteString(stdout, usage)
+		return err
+	}
 	a.maybeNotifyRelease(ctx, rest, flags)
 	switch cmd {
 	case "version":
@@ -49,15 +60,15 @@ func (a App) Run(ctx context.Context, args []string) error {
 	case "metadata":
 		return runMetadata(stdout, flags)
 	case "sync", "refresh":
-		return a.runSync(ctx, stdout, flags, cmdArgs)
+		return a.runSync(ctx, stdout, flags, opts.Options)
 	case "status":
 		return a.runStatus(ctx, stdout, flags)
 	case "runs":
-		return a.runRuns(ctx, stdout, flags, cmdArgs)
+		return a.runRuns(ctx, stdout, flags, opts.Limit)
 	case "notes":
-		return a.runNotes(ctx, stdout, flags, cmdArgs)
+		return a.runNotes(ctx, stdout, flags, opts.Limit)
 	case "search":
-		return a.runSearch(ctx, stdout, flags, cmdArgs)
+		return a.runSearch(ctx, stdout, flags, opts)
 	case "sql":
 		return a.runSQL(ctx, stdout, flags, cmdArgs)
 	case "note":
@@ -67,9 +78,9 @@ func (a App) Run(ctx context.Context, args []string) error {
 	case "panels":
 		return a.runPanels(ctx, stdout, flags, cmdArgs)
 	case "people":
-		return a.runSourceObjectList(ctx, stdout, flags, cmdArgs, "person")
+		return a.runSourceObjectList(ctx, stdout, flags, opts.Limit, "person")
 	case "workspaces":
-		return a.runSourceObjectList(ctx, stdout, flags, cmdArgs, "workspace")
+		return a.runSourceObjectList(ctx, stdout, flags, opts.Limit, "workspace")
 	case "sources":
 		return a.runSources(ctx, stdout, flags)
 	case "unlock":
@@ -77,33 +88,26 @@ func (a App) Run(ctx context.Context, args []string) error {
 	case "secrets":
 		return a.runSecrets(ctx, stdout, flags)
 	case "export":
-		return a.runExport(ctx, stdout, flags, cmdArgs)
+		return a.runExport(ctx, stdout, flags, opts)
 	case "snapshot":
-		return a.runSnapshot(ctx, stdout, flags, cmdArgs)
+		return a.runSnapshot(ctx, stdout, flags, opts)
 	case "import":
 		return a.runImport(ctx, stdout, flags, cmdArgs)
 	case "tui":
-		return a.runTUI(ctx, stdout, flags, cmdArgs)
+		return a.runTUI(ctx, stdout, flags, opts.Limit)
 	case "completion":
 		return a.runCompletion(stdout, flags, cmdArgs)
-	case "help":
-		_, err := io.WriteString(stdout, usage)
-		return err
 	default:
 		return fmt.Errorf("unknown command %q", cmd)
 	}
 }
 
-func (a App) runSync(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
+func (a App) runSync(ctx context.Context, w io.Writer, flags GlobalFlags, opts syncer.Options) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	opts, err := parseSyncOptions(args)
-	if err != nil {
-		return err
-	}
 	opts.DecryptEncryptedJSON = a.DecryptEncryptedJSON
 	result, err := syncer.Run(ctx, rt.Config, rt.Store, opts)
 	if err != nil {

@@ -12,13 +12,13 @@ import (
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 )
 
-func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
+func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, limit int) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	limit := parseLimit(args, 200)
+
 	rows, err := noteRows(ctx, rt, limit)
 	if err != nil {
 		return err

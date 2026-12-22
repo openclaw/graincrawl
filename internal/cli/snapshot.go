@@ -12,16 +12,13 @@ import (
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 )
 
-func (a App) runSnapshot(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
-	if len(args) == 0 || args[0] != "create" {
-		return fmt.Errorf("usage: graincrawl snapshot create [--out <dir>]")
-	}
+func (a App) runSnapshot(ctx context.Context, w io.Writer, flags GlobalFlags, opts commandOptions) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	outDir := parseOutDir(args[1:])
+	outDir := opts.outDir
 	if outDir == "" {
 		outDir = portable.DefaultDir(rt.Config.Paths.SnapshotDir, time.Now())
 	}
@@ -75,6 +72,8 @@ func parseImportArgs(args []string) (string, bool, error) {
 			replace = true
 		case strings.HasPrefix(arg, "-"):
 			return "", false, fmt.Errorf("unknown import flag %q", arg)
+		case strings.TrimSpace(arg) == "":
+			return "", false, fmt.Errorf("import requires a non-empty snapshot directory")
 		case path == "":
 			path = arg
 		default:

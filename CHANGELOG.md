@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show help without opening an archive or running a command, including nested commands and sync.
+- Reject blank or missing selections and invalid limits before opening an archive. Accept inline option values such as `--limit=5`.
+
 - Development: use the tiny AWS Crabbox class and automatic root disk sizing for routine checks.
 
 ## 0.4.12 - 2026-12-21

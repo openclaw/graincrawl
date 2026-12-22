@@ -4,19 +4,20 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/output"
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 )
 
-func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
+func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, limit int) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	notes, err := rt.Store.ListNotes(ctx, parseLimit(args, 100))
+	notes, err := rt.Store.ListNotes(ctx, limit)
 	if err != nil {
 		return err
 	}
@@ -30,7 +31,7 @@ func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, args 
 }
 
 func (a App) runNote(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
-	if len(args) != 2 || args[0] != "get" {
+	if len(args) != 2 || args[0] != "get" || strings.TrimSpace(args[1]) == "" {
 		return fmt.Errorf("usage: graincrawl note get <id>")
 	}
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
@@ -53,7 +54,7 @@ func (a App) runNote(ctx context.Context, w io.Writer, flags GlobalFlags, args [
 }
 
 func (a App) runTranscripts(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
-	if len(args) != 2 || args[0] != "get" {
+	if len(args) != 2 || args[0] != "get" || strings.TrimSpace(args[1]) == "" {
 		return fmt.Errorf("usage: graincrawl transcripts get <id>")
 	}
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
@@ -75,7 +76,7 @@ func (a App) runTranscripts(ctx context.Context, w io.Writer, flags GlobalFlags,
 }
 
 func (a App) runPanels(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
-	if len(args) != 2 || args[0] != "get" {
+	if len(args) != 2 || args[0] != "get" || strings.TrimSpace(args[1]) == "" {
 		return fmt.Errorf("usage: graincrawl panels get <id>")
 	}
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)

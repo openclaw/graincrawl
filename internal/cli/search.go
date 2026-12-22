@@ -10,8 +10,8 @@ import (
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 )
 
-func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
-	query := strings.TrimSpace(strings.Join(nonFlagArgs(args), " "))
+func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, opts commandOptions) error {
+	query := strings.TrimSpace(strings.Join(opts.query, " "))
 	if query == "" {
 		return fmt.Errorf("usage: graincrawl search <query> [--limit <n>]")
 	}
@@ -20,7 +20,7 @@ func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, args
 		return err
 	}
 	defer rt.Close()
-	notes, err := rt.Store.SearchNotes(ctx, query, parseLimit(args, 50))
+	notes, err := rt.Store.SearchNotes(ctx, query, opts.Limit)
 	if err != nil {
 		return err
 	}
@@ -31,16 +31,4 @@ func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, args
 		fmt.Fprintf(w, "%s\t%s\t%s\n", note.ID, stringValue(note.Title), note.UpdatedAt.Format("2006-01-02"))
 	}
 	return nil
-}
-
-func nonFlagArgs(args []string) []string {
-	out := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--limit" {
-			i++
-			continue
-		}
-		out = append(out, args[i])
-	}
-	return out
 }

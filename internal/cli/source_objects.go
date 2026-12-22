@@ -9,13 +9,13 @@ import (
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 )
 
-func (a App) runRuns(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {
+func (a App) runRuns(ctx context.Context, w io.Writer, flags GlobalFlags, limit int) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	runs, err := rt.Store.ListSyncRuns(ctx, parseLimit(args, 20))
+	runs, err := rt.Store.ListSyncRuns(ctx, limit)
 	if err != nil {
 		return err
 	}
@@ -29,13 +29,13 @@ func (a App) runRuns(ctx context.Context, w io.Writer, flags GlobalFlags, args [
 	return nil
 }
 
-func (a App) runSourceObjectList(ctx context.Context, w io.Writer, flags GlobalFlags, args []string, kind string) error {
+func (a App) runSourceObjectList(ctx context.Context, w io.Writer, flags GlobalFlags, limit int, kind string) error {
 	rt, err := gruntime.Open(ctx, flags.ConfigPath)
 	if err != nil {
 		return err
 	}
 	defer rt.Close()
-	objects, err := rt.Store.ListSourceObjects(ctx, kind, parseLimit(args, 100))
+	objects, err := rt.Store.ListSourceObjects(ctx, kind, limit)
 	if err != nil {
 		return err
 	}

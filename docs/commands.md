@@ -15,6 +15,10 @@ graincrawl [--json] [--config <path>] [--version] <command> [args]
 | `--version`, `-v` | Print build metadata. |
 | `--help`, `-h` | Print the built-in command overview. |
 
+Append `--help` or `-h` to a command or subcommand to print usage without opening the archive. Search for a literal flag with `graincrawl search -- --help`. Free-form SQL and search terms keep their usual meaning.
+
+Supply values as `--option value` or `--option=value`. Omit an optional selector to use the default. Blank or missing values for `--config`, `--source`, `--unlock`, `--out` and `--limit` are errors. Specify each command option once. Limits must be positive integers.
+
 ## Setup and sync
 
 | Command | Purpose |

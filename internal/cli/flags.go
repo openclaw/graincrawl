@@ -1,5 +1,11 @@
 package cli
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 type GlobalFlags struct {
 	ConfigPath string
 	JSON       bool
@@ -7,32 +13,58 @@ type GlobalFlags struct {
 	Version    bool
 }
 
-func parseGlobalFlags(args []string) (GlobalFlags, []string) {
+func parseGlobalFlags(args []string) (GlobalFlags, []string, error) {
 	var flags GlobalFlags
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch arg {
-		case "--json":
+	for len(args) > 0 {
+		arg := args[0]
+		name, _, _ := strings.Cut(arg, "=")
+		switch {
+		case arg == "--json":
 			flags.JSON = true
-		case "--help", "-h":
+		case arg == "--help" || arg == "-h":
 			flags.Help = true
-		case "--version", "-v":
+		case arg == "--version" || arg == "-v":
 			flags.Version = true
-		case "--config":
-			if i+1 < len(args) {
-				flags.ConfigPath = args[i+1]
-				i++
+		case name == "--config":
+			value, rest, err := takeValue(args)
+			if err != nil {
+				return flags, nil, err
 			}
+			flags.ConfigPath = value
+			args = rest
+			if len(args) == 0 && !flags.Help && !flags.Version {
+				return flags, nil, fmt.Errorf("--config requires a path followed by a command")
+			}
+			continue
 		default:
-			rest := args[i:]
-			if acceptsTrailingJSON(rest) {
+			if acceptsTrailingJSON(args) {
 				flags.JSON = true
-				rest = rest[:len(rest)-1]
+				args = args[:len(args)-1]
 			}
-			return flags, rest
+			return flags, args, nil
+		}
+		args = args[1:]
+	}
+	return flags, nil, nil
+}
+
+func takeValue(args []string) (string, []string, error) {
+	name, value, inline := strings.Cut(args[0], "=")
+	rest := args[1:]
+	if !inline && len(rest) > 0 {
+		value, rest = rest[0], rest[1:]
+		if strings.HasPrefix(value, "--") || value == "-h" || value == "-v" {
+			return "", nil, fmt.Errorf("%s requires a value", name)
 		}
 	}
-	return flags, nil
+	if strings.TrimSpace(value) == "" {
+		return "", nil, fmt.Errorf("%s requires a non-empty value", name)
+	}
+	return value, rest, nil
+}
+
+func helpArgument(args []string) bool {
+	return len(args) == 1 && (args[0] == "--help" || args[0] == "-h")
 }
 
 func acceptsTrailingJSON(args []string) bool {
@@ -41,19 +73,10 @@ func acceptsTrailingJSON(args []string) bool {
 	}
 	switch args[0] {
 	case "search":
-		return len(args) > 2
+		return len(args) > 2 && !slices.Contains(args[1:], "--")
 	case "sql":
 		return false
 	default:
 		return true
 	}
-}
-
-func flagValue(args []string, name string) (string, bool) {
-	for i := 0; i < len(args)-1; i++ {
-		if args[i] == name {
-			return args[i+1], true
-		}
-	}
-	return "", false
 }

@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -66,7 +68,14 @@ def check(root):
     run("init")
     historical = root / "history.csv"
     historical.write_text("Title,Summary\nSynthetic,Archivehistorymarker\n")
-    run("import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary", historical)
+    csv_args = ("import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary")
+    run(*csv_args, historical)
+    large = root / "oversized.csv"
+    with large.open("w") as stream:
+        stream.write("Title,Summary,Padding\n")
+        for i in range(800):
+            stream.write(f"Row{i},Synthetic," + "x" * 65536 + "\n")
+    run(*csv_args, large, fail=True)
     sync = ("sync", "--source", "mcp")
     run(*sync, fail=True)
     env["GRANOLA_MCP_CONFIG"] = str(config)
@@ -94,10 +103,15 @@ def check(root):
         with sqlite3.connect((directory/"grain.db").as_uri()+"?mode=ro", uri=True) as db:
             assert db.execute("select count(*) from notes").fetchone() == (3,)
             assert db.execute("select count(*) from transcript_chunks").fetchone() == (0,)
+            exports = db.execute("select payload_json from source_objects where kind='csv_export'").fetchall()
+            assert len(exports) == 1
+            original = base64.b64decode(json.loads(exports[0][0]), validate=True)
+            assert original == historical.read_bytes()
             rows = db.execute("select payload_json from source_objects where kind='mcp_meeting'").fetchall()
             assert len(rows) == 4 and all("syntheticprivatemarker" not in row[0] and "signedmarker" not in row[0] for row in rows)
     assert "Archivehistorymarker" in json.dumps(run("search", "Archivehistorymarker"))
     assert "Granolasynth" in json.dumps(run("search", "Granolasynth"))
+    print("Oversized CSV rejected, original CSV restored, SHA-256", hashlib.sha256(original).hexdigest())
     print("MCP revisions, CSV history, retry, privacy and offline restore passed")
 
 

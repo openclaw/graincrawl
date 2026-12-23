@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/openclaw/graincrawl/internal/config"
 	"github.com/openclaw/graincrawl/internal/model"
+	"github.com/openclaw/graincrawl/internal/portable"
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
@@ -234,5 +236,67 @@ func TestCSVImportSkipsBlankTranscriptCells(t *testing.T) {
 	objects, err := st.ListSourceObjects(t.Context(), "csv_row", 1)
 	if err != nil || len(objects) != 1 || !strings.Contains(objects[0].PayloadJSON, `"Transcript":"   "`) {
 		t.Fatalf("original whitespace not retained: %+v %v", objects, err)
+	}
+}
+
+func TestCSVImportRejectsRowsThatCannotBeSnapshotted(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		input func() string
+	}{
+		{"oversized file record", func() string {
+			var b strings.Builder
+			b.WriteString("Title,Summary,Padding\n")
+			for i := 0; i < 800; i++ {
+				fmt.Fprintf(&b, "item%d,summary,%s\n", i, strings.Repeat("x", 65536))
+			}
+			return b.String()
+		}},
+		{"escaped row record", func() string { return "Title,Summary\nitem," + strings.Repeat("<", 10<<20) + "\n" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+				t.Setenv(key, filepath.Join(root, key))
+			}
+			cfgPath := writeTestConfig(t)
+			cfg, _, err := config.Load(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := store.Open(t.Context(), cfg.Paths.DBPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prior := "prior summary"
+			if err := st.UpsertNote(t.Context(), model.Note{ID: "original", Type: "meeting", Source: model.SourcePrivateAPI, SummaryText: &prior}); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.Close(); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(root, "input.csv")
+			if err := os.WriteFile(file, []byte(tc.input()), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"--config", cfgPath, "import-csv", "--namespace", "personal", "--title-column", "Title", "--summary-column", "Summary", file}
+			if err := (App{}).Run(context.Background(), args); err == nil || !strings.Contains(err.Error(), "snapshot") {
+				t.Fatalf("expected snapshot size rejection, got %v", err)
+			}
+			st, err = store.Open(t.Context(), cfg.Paths.DBPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			for table, want := range map[string]int{"notes": 1, "transcript_chunks": 0, "source_objects": 0} {
+				var count int
+				if err := st.DB().QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != want {
+					t.Fatalf("%s has %d, want %d: %v", table, count, want, err)
+				}
+			}
+			if _, err := portable.Export(t.Context(), st, portable.Options{RootDir: filepath.Join(root, "snapshot")}); err != nil {
+				t.Fatalf("previous archive cannot be snapshotted: %v", err)
+			}
+		})
 	}
 }

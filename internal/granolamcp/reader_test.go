@@ -525,3 +525,69 @@ func TestUnlistedProgressIsPreservedOutsideArchive(t *testing.T) {
 		t.Fatal("lost prior summary")
 	}
 }
+
+func TestReadReportsActionableSetupAndQuota(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("GRANOLA_MCP_CONFIG", "")
+	if err := Read(t.Context(), func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "GRANOLA_MCP_CONFIG") {
+		t.Fatalf("missing config guidance: %v", err)
+	}
+	config := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(config, []byte(`{"imports":[],"mcpServers":{"granola":{"url":"https://mcp.granola.ai/mcp"}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRANOLA_MCP_CONFIG", config)
+	if err := Read(t.Context(), func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "mcporter") {
+		t.Fatalf("missing executable guidance: %v", err)
+	}
+	script := "#!/bin/sh\necho '{\"issue\":{\"statusCode\":429,\"message\":\"synthetic-private\"}}'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "mcporter"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	err := Read(t.Context(), func([]Meeting) error { return nil })
+	if !errors.Is(err, ErrQuota) || strings.Contains(err.Error(), "synthetic-private") {
+		t.Fatalf("quota result: %v", err)
+	}
+}
+
+func TestReadSignalsCommittedCleanupFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+	t.Setenv("PATH", dir)
+	config := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(config, []byte(`{"imports":[],"mcpServers":{"granola":{"url":"https://mcp.granola.ai/mcp"}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GRANOLA_MCP_CONFIG", config)
+	script := `#!/bin/sh
+case "$2" in
+ granola.get_account_info) printf '%s' '{"email":"synthetic@example.test"}' ;;
+ granola.search_meetings) printf '%s' '{"meetings":[{"id":"one"}],"completion_status":"complete"}' ;;
+ granola.get_meetings) printf '%s' '{"meetings":[{"id":"one","summary":"summary"}]}' ;;
+ *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "mcporter"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	committed := false
+	err := Read(t.Context(), func(rows []Meeting) error {
+		committed = true
+		path, err := progressPath(scopeID("synthetic@example.test"), false)
+		if err != nil {
+			return err
+		}
+		if err = os.Remove(path); err != nil {
+			return err
+		}
+		if err = os.Mkdir(path, 0700); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(path, "synthetic"), []byte("fixture"), 0600)
+	})
+	if !committed || err == nil || !strings.Contains(err.Error(), "checkpoint") || strings.Contains(err.Error(), "OAuth") {
+		t.Fatalf("committed=%v err=%v", committed, err)
+	}
+}

@@ -91,6 +91,8 @@ func (a App) Run(ctx context.Context, args []string) error {
 		return a.runExport(ctx, stdout, flags, opts)
 	case "snapshot":
 		return a.runSnapshot(ctx, stdout, flags, opts)
+	case "import-csv":
+		return a.runImportCSV(ctx, stdout, flags, cmdArgs)
 	case "import":
 		return a.runImport(ctx, stdout, flags, cmdArgs)
 	case "tui":

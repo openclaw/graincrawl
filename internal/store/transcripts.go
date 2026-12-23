@@ -9,7 +9,15 @@ import (
 )
 
 func (s *Store) UpsertTranscriptChunk(ctx context.Context, chunk model.TranscriptChunk) error {
-	_, err := s.DB().ExecContext(ctx, `
+	return upsertTranscriptChunk(ctx, s.DB(), chunk)
+}
+
+func UpsertTranscriptChunkTx(ctx context.Context, tx *sql.Tx, chunk model.TranscriptChunk) error {
+	return upsertTranscriptChunk(ctx, tx, chunk)
+}
+
+func upsertTranscriptChunk(ctx context.Context, db sqlExecer, chunk model.TranscriptChunk) error {
+	_, err := db.ExecContext(ctx, `
 INSERT INTO transcript_chunks (
   id, document_id, start_timestamp, end_timestamp, source, is_final,
   transcriber_user_id, text, payload_hash, deleted_at, deletion_source, deletion_reason

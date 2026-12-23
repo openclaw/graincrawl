@@ -29,13 +29,16 @@ Supply values as `--option value` or `--option=value`. Omit an optional selector
 | `graincrawl sync` | Sync from the configured source; `refresh` is an alias. |
 | `graincrawl sync --source private-api` | Require the private desktop API session. |
 | `graincrawl sync --source public-api` | Use Granola's official API with `GRANOLA_PUBLIC_API_KEY`. |
+| `graincrawl sync --source mcp` | Run an explicit 30-day Granola MCP scan using `GRANOLA_MCP_CONFIG`. |
+| `graincrawl sync --source mcp` | [Read recent summaries through Granola MCP](#granola-basic-through-mcp) after authorizing mcporter. |
 | `graincrawl sync --source desktop-cache` | Import the local plaintext desktop cache. |
+| `graincrawl import-csv --namespace <name> --title-column <header> --summary-column <header> <file>` | Import an explicitly mapped CSV export. A transcript column may also be mapped. |
 | `graincrawl sync --limit <n>` | Limit the number of notes processed. |
 | `graincrawl sync --no-transcripts --no-panels` | Skip transcript and panel hydration for this run. |
 | `graincrawl runs --limit <n>` | List recent sync runs. |
 | `graincrawl status` | Show archive counts and the SQLite path. |
 
-`private-api`, `public-api`, and `desktop-cache` are supported sync sources. `public-api` must be explicitly enabled with `allow_public_api = true` or `GRAINCRAWL_ALLOW_PUBLIC_API=true`; its key is read only from `GRANOLA_PUBLIC_API_KEY`. It archives notes, summaries, and transcripts available to the key, but the official API does not expose panels or deletion events.
+`private-api`, `public-api`, `mcp`, and `desktop-cache` are supported sync sources. `public-api` must be explicitly enabled with `allow_public_api = true` or `GRAINCRAWL_ALLOW_PUBLIC_API=true`; its key is read only from `GRANOLA_PUBLIC_API_KEY`. It archives notes, summaries, and transcripts available to the key, but the official API does not expose panels or deletion events.
 
 Public API sync rejects missing or repeated pagination cursors instead of requesting the same pages indefinitely. Notes already archived remain available, but the failed run is not recorded as successful.
 
@@ -125,4 +128,42 @@ source <(graincrawl completion bash)
 source <(graincrawl completion zsh)
 ```
 
-Both shells complete `check-update` and suggest `private-api`, `desktop-cache`, and `public-api` for `sync --source`. Zsh also supports installing the generated script as `_graincrawl` in a directory on `$fpath` before running `compinit`.
+Both shells complete `check-update` and suggest `private-api`, `desktop-cache`, `public-api`, and `mcp` for `sync --source`. Zsh also supports installing the generated script as `_graincrawl` in a directory on `$fpath` before running `compinit`.
+
+## Granola CSV exports
+
+Granola's [Basic plan](https://docs.granola.ai/help-center/managing-your-account/subscriptions-and-billing) offers a CSV through Settings > Profile > Generate CSV. Granola emails a download link. Exports cover owned notes with summaries from the selected workspaces, not all accessible shared notes. The public documentation does not specify column headers, so inspect your export's headers locally and pass the exact names. Do not share the CSV to obtain help.
+
+```sh
+graincrawl import-csv --namespace personal --title-column 'Title' \
+  --summary-column 'Summary' /private/path/notes.csv
+```
+
+The column names above are examples and have not been verified against a real Granola export. If the file contains a transcript, add `--transcript-column` with its exact header. Specify a summary column, a transcript column, or both. Use the same namespace when repeating an import from the same account. Each row keeps all its columns and the original CSV bytes are retained in the archive and snapshots. Identical rows with the same column mapping deduplicate. A changed row or different mapping becomes a separate record, and these CSV records do not merge with records from API or cache sources. Blank titles or blank mapped content, duplicate rows, duplicate headers, malformed CSV, links and files above 64 MiB are rejected. No source dates or speaker labels are inferred. Times shown for CSV notes are unknown. Import preserves the CSV's limitations and cannot establish account-wide completeness. This is a manual export and import, and is not an automatic provider sync. Test coverage uses synthetic data only.
+
+## Granola Basic through MCP
+
+This experimental reader scans the [30 days available on Basic](https://docs.granola.ai/help-center/managing-your-account/subscriptions-and-billing) through the [Granola MCP server](https://www.granola.ai/mcp). It uses the connected account's access. Check which account and workspaces are connected before you run it. The first successful capture binds the archive to a hash of the login email. Use a separate archive if that email changes.
+
+Install mcporter and Node on your PATH. The synthetic transport test used mcporter 0.18.0. Create a dedicated JSON file outside your archive and point `GRANOLA_MCP_CONFIG` to its absolute path. The file selects only the official server. Keep tokens out of it.
+
+```json
+{"imports":[],"mcpServers":{"granola":{"url":"https://mcp.granola.ai/mcp","auth":"oauth"}}}
+```
+
+Authorize once in the browser, then run the sync separately.
+
+```sh
+export GRANOLA_MCP_CONFIG="$HOME/.config/granola-mcp.json"
+mcporter auth granola --config "$GRANOLA_MCP_CONFIG"
+```
+
+Sync uses cached credentials. Repeat authorization if access expires. The reader calls `get_account_info`, `search_meetings` and `get_meetings`. The [Basic tool limits](https://docs.granola.ai/help-center/sharing/integrations/mcp) exclude transcript tools and normally allow ten detail requests per hour. This reader requests up to ten meetings at a time and makes at most ten detail calls per run. Both crawlers share the provider's quota when connected to the same account.
+
+Each scan covers only the [active workspace](https://docs.granola.ai/help-center/sharing/integrations/mcp). Select each additional workspace in Granola and rerun sync separately. Keep the workspace unchanged during each scan. The crawler never switches workspaces.
+
+A scan lists the rolling window and checks the account again before accepting results. If the quota runs out, retry after an hour. Partial batches are stored as sensitive plaintext under `granola-mcp-progress` in the user's private cache, keyed by account. They are outside the archive and backup. A retry lists the window again and uses saved summaries only for IDs still present. A resumed result can include older text until the next fresh scan. The cache is ignored after seven days and cleared after the archive commit succeeds. If a saved ID disappears before retry, the reader preserves its summary in a separate private plaintext `unlisted-*.json` file in the same cache directory. It cannot distinguish expired access from removal. These files are never imported or backed up automatically. Review and remove them manually. Delete the progress file to restart a damaged or stale batch. When the server marks a listing incomplete, the reader retries smaller time ranges. An empty scan, a persistently incomplete range or an unexpected schema stops the scan. A record with an explicitly empty summary counts as skipped.
+
+The archive stores an account-scoped ID, title, meeting time and summary. The reader excludes separate private notes, attachments, transcripts and credentials. Text itself can still contain private information. Tests used synthetic JSON and tagged text responses and a synthetic OAuth cache. The live response format and token renewal remain unverified.
+
+Run `graincrawl sync --source mcp` after authorization. The private desktop and API sources keep their existing defaults. Use [CSV import](#granola-csv-exports) to bring in older exports. The two paths use separate identities and can overlap. No automatic account-wide reconciliation is implied.

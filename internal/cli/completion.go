@@ -8,12 +8,12 @@ import (
 	"github.com/openclaw/graincrawl/internal/output"
 )
 
-const completionSources = "private-api desktop-cache public-api"
+const completionSources = "private-api desktop-cache public-api mcp"
 
 var completionCommands = []string{
 	"version", "check-update", "init", "doctor", "metadata", "status", "sync", "refresh",
 	"runs", "notes", "search", "sql", "note", "transcripts", "panels", "people", "workspaces",
-	"sources", "unlock", "secrets", "export", "snapshot", "import", "tui",
+	"sources", "import-csv", "unlock", "secrets", "export", "snapshot", "import", "tui",
 	"completion", "help",
 }
 

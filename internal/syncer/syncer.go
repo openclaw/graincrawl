@@ -8,12 +8,25 @@ import (
 	"github.com/openclaw/graincrawl/internal/config"
 	"github.com/openclaw/graincrawl/internal/encryptedjson"
 	"github.com/openclaw/graincrawl/internal/granola"
+	"github.com/openclaw/graincrawl/internal/granolamcp"
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/security"
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
 func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) (Result, error) {
+	if opts.Source == model.SourceMCP {
+		if opts.Limit != 0 || opts.SkipTranscripts || opts.SkipPanels || opts.UnlockSurface != "" {
+			return Result{}, errors.New("mcp requires a full scan without limit, skip or unlock flags")
+		}
+		result := Result{Source: model.SourceMCP}
+		err := granolamcp.Read(ctx, func(rows []granolamcp.Meeting) error {
+			var writeErr error
+			result, writeErr = syncMCP(ctx, st, rows)
+			return writeErr
+		})
+		return result, err
+	}
 	sourceExplicit := opts.Source != ""
 	if opts.Source == "" {
 		opts.Source = model.Source(cfg.Granola.PreferredSource)

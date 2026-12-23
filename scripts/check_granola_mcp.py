@@ -1,0 +1,106 @@
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+CLIENT = r'''#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+a = sys.argv[1:]
+assert "--no-oauth" in a
+config = json.loads(Path(a[a.index("--config")+1]).read_text())
+assert config["imports"] == [] and config["mcpServers"]["granola"]["url"] == "https://mcp.granola.ai/mcp"
+args = json.loads(a[a.index("--args")+1])
+tool = next(x for x in a if x.startswith("granola."))
+mode = Path(__file__).with_name("mode").read_text()
+if mode == "expired":
+    sys.exit("syntheticfailuresecret")
+if tool == "granola.get_account_info":
+    reply = dict(email="second@example.test" if mode == "other" else "synthetic@example.test")
+elif tool == "granola.search_meetings":
+    assert "from_date" in args and "to_date" in args
+    if mode == "partial":
+        reply = dict(meetings=[], completion_status="incomplete")
+    elif not args.get("cursor"):
+        reply = dict(meetings=[], next_cursor="next")
+    else:
+        reply = dict(meetings=[dict(id="a", duplicate_recordings=dict(other_ids=["b"]))], completion_status="complete")
+elif tool == "granola.get_meetings":
+    ids = args["meeting_ids"]
+    assert set(ids) == {"a", "b"}
+    reply = dict(meetings=[dict(id=mid, title="Synthetic "+mid, meeting_at="2026-01-15T14:00:00Z",
+                 summary="Granolasynth "+mode+mid, private_notes="syntheticprivatemarker", url="https://invalid.test/signedmarker")
+                 for mid in reversed(ids)])
+    if mode == "missing":
+        reply["meetings"].pop()
+else:
+    raise ValueError("unexpected tool")
+print(json.dumps(reply))
+'''
+
+
+def check(root):
+    home = root / "home"
+    home.mkdir()
+    client = root / "mcporter"
+    client.write_text(CLIENT)
+    client.chmod(0o700)
+    (root / "node").symlink_to(sys.executable)
+    config = root / "synthetic.json"
+    config.write_text(json.dumps({"imports": [], "mcpServers": {"granola": {"url": "https://mcp.granola.ai/mcp"}}}))
+    env = {"HOME": str(home), "PATH": str(root) + os.pathsep + os.environ["PATH"]}
+    binary = Path(sys.argv[1]).resolve()
+    env.update(GRAINCRAWL_NO_UPDATE_CHECK="1", GRAINCRAWL_GRANOLA_PROFILE=str(root/"fake"), GRAINCRAWL_DB_PATH=str(home/"grain.db"))
+
+    def run(*args, fail=False):
+        proc = subprocess.run([binary, "--json", *args], env=env, capture_output=True, timeout=40)
+        assert b"syntheticfailuresecret" not in proc.stdout + proc.stderr
+        assert (proc.returncode != 0) == fail, (args, proc.stdout[:300], proc.stderr[:150])
+        if not fail:
+            return json.loads(proc.stdout)["result"]
+
+
+    run("init")
+    historical = root / "history.csv"
+    historical.write_text("Title,Summary\nSynthetic,Archivehistorymarker\n")
+    run("import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary", historical)
+    sync = ("sync", "--source", "mcp")
+    run(*sync, fail=True)
+    env["GRANOLA_MCP_CONFIG"] = str(config)
+    mode = root / "mode"
+    mode.write_text("first")
+    for _ in range(2):
+        result = run(*sync)
+        assert result["notes"] == 2 and result["transcripts"] == 0
+    for failure in ("other", "missing", "partial", "expired"):
+        mode.write_text(failure)
+        run(*sync, fail=True)
+    mode.write_text("second")
+    run(*sync)
+    run("snapshot", "create", "--out", root/"snapshot")
+    fresh = root / "restore"
+    fresh.mkdir()
+    env.update(HOME=str(fresh), GRAINCRAWL_DB_PATH=str(fresh/"grain.db"))
+    del env["GRANOLA_MCP_CONFIG"]
+    run("init")
+    run("import", root/"snapshot")
+    env["GRANOLA_MCP_CONFIG"] = str(config)
+    mode.write_text("other")
+    run(*sync, fail=True)
+    for directory in (home, fresh):
+        with sqlite3.connect((directory/"grain.db").as_uri()+"?mode=ro", uri=True) as db:
+            assert db.execute("select count(*) from notes").fetchone() == (3,)
+            assert db.execute("select count(*) from transcript_chunks").fetchone() == (0,)
+            rows = db.execute("select payload_json from source_objects where kind='mcp_meeting'").fetchall()
+            assert len(rows) == 4 and all("syntheticprivatemarker" not in row[0] and "signedmarker" not in row[0] for row in rows)
+    assert "Archivehistorymarker" in json.dumps(run("search", "Archivehistorymarker"))
+    assert "Granolasynth" in json.dumps(run("search", "Granolasynth"))
+    print("MCP revisions, CSV history, retry, privacy and offline restore passed")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as work:
+        check(Path(work).resolve())

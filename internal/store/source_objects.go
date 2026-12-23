@@ -22,7 +22,15 @@ type SourceObject struct {
 }
 
 func (s *Store) UpsertSourceObject(ctx context.Context, obj SourceObject) error {
-	_, err := s.DB().ExecContext(ctx, `
+	return upsertSourceObject(ctx, s.DB(), obj)
+}
+
+func UpsertSourceObjectTx(ctx context.Context, tx *sql.Tx, obj SourceObject) error {
+	return upsertSourceObject(ctx, tx, obj)
+}
+
+func upsertSourceObject(ctx context.Context, db sqlExecer, obj SourceObject) error {
+	_, err := db.ExecContext(ctx, `
 INSERT INTO source_objects (source, kind, source_id, document_id, payload_json, payload_hash, observed_at, deleted_at, deletion_source, deletion_reason)
 VALUES (?, ?, ?, ?, ?, ?, ?,
   COALESCE(?, (SELECT deleted_at FROM notes WHERE id = ?)),

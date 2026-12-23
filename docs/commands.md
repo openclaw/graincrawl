@@ -113,6 +113,8 @@ graincrawl --json search "decision"
 graincrawl --json sql "select source, count(*) as notes from notes group by source"
 ```
 
+Text output shows control characters in titles and notes as codes such as `\u001b`. Titles stay on one line, while note text and SQL values keep tabs and line breaks. Use `--json` for the original values.
+
 `graincrawl metadata` describes the stable crawlkit control surfaces available to scripts and status dashboards.
 
 ## Shell completion

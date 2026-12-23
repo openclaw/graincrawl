@@ -46,7 +46,7 @@ func TestTextOutputShowsControlCharactersAsCodes(t *testing.T) {
 		{[]string{"notes"}, "doc-1\t" + titleText + "\t2026-05-06\n"},
 		{[]string{"search", "three"}, "doc-1\t" + titleText + "\t2026-05-06\n"},
 		{[]string{"note", "get", "doc-1"}, "title: " + titleText + "\ncreated: 2026-05-06 10:00:00\n\n" + bodyText + "\n\nSummary\n" + bodyText + "\n"},
-		{[]string{"sql", "select notes_markdown from notes"}, "notes_markdown\n" + bodyText + "\n"},
+		{[]string{"sql", "select notes_markdown as [note\ntext] from notes"}, "note\\u000atext\n" + bodyText + "\n"},
 	}
 	for _, tc := range tests {
 		var out bytes.Buffer

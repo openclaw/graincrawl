@@ -379,7 +379,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	}
 	cached, err := p.load(scope)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, errProgress
 	}
 	if cached == nil {
 		cached = map[string]Meeting{}
@@ -405,7 +405,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	}
 	if len(orphaned) > 0 {
 		if err := saveUnlisted(scope, orphaned); err != nil {
-			return nil, ErrUnavailable
+			return nil, errProgressWrite
 		}
 	}
 	remaining := make([]string, 0, len(sorted))
@@ -419,7 +419,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 			return err
 		}
 		if err := p.save(scope, cached); err != nil {
-			return ErrUnavailable
+			return errProgressWrite
 		}
 		return nil
 	}

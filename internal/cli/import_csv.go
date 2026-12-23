@@ -64,12 +64,15 @@ func parseCSVArgs(args []string) (csvMapping, error) {
 
 func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 	info, err := os.Lstat(m.path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > csvLimit {
+	if err != nil {
+		return nil, nil, errors.New("cannot access CSV; check the file path or permissions")
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > csvLimit {
 		return nil, nil, errors.New("CSV must be a regular file of at most 64 MiB")
 	}
 	f, err := os.Open(m.path)
 	if err != nil {
-		return nil, nil, errors.New("cannot open CSV")
+		return nil, nil, errors.New("cannot open CSV; check the file path or permissions")
 	}
 	defer f.Close()
 	opened, err := f.Stat()
@@ -87,7 +90,7 @@ func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(raw), "\ufeff")))
 	header, err := reader.Read()
 	if err != nil {
-		return nil, nil, errors.New("invalid CSV header")
+		return nil, nil, csvReadError(err)
 	}
 	indices := map[string]int{}
 	for i, h := range header {
@@ -114,8 +117,9 @@ func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 			break
 		}
 		if err != nil {
-			return nil, nil, errors.New("invalid CSV row")
+			return nil, nil, csvReadError(err)
 		}
+		line, _ := reader.FieldPos(0)
 		values := make(map[string]string, len(header))
 		for i, h := range header {
 			values[h] = fields[i]
@@ -124,7 +128,7 @@ func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 		summary := values[m.summary]
 		transcript := values[m.transcript]
 		if strings.TrimSpace(title) == "" || (strings.TrimSpace(summary) == "" && strings.TrimSpace(transcript) == "") {
-			return nil, nil, errors.New("CSV row needs title and mapped content")
+			return nil, nil, fmt.Errorf("CSV line %d: row needs title and mapped content", line)
 		}
 		encoded, err := json.Marshal(values)
 		if err != nil {
@@ -136,7 +140,7 @@ func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 		}
 		id := "csv:" + hashutil.String(string(identity))
 		if seen[id] {
-			return nil, nil, errors.New("duplicate CSV row")
+			return nil, nil, fmt.Errorf("CSV line %d: duplicate row", line)
 		}
 		seen[id] = true
 		rows = append(rows, csvRow{data: values, id: id, title: title, summary: summary, transcript: transcript})
@@ -145,6 +149,23 @@ func readCSV(m csvMapping) ([]byte, []csvRow, error) {
 		return nil, nil, errors.New("CSV has no notes")
 	}
 	return raw, rows, nil
+}
+
+func csvReadError(err error) error {
+	var parse *csv.ParseError
+	if !errors.As(err, &parse) {
+		return errors.New("cannot parse CSV")
+	}
+	reason := "invalid record"
+	switch parse.Err {
+	case csv.ErrFieldCount:
+		reason = "wrong number of fields"
+	case csv.ErrBareQuote:
+		reason = "unexpected quote in unquoted field"
+	case csv.ErrQuote:
+		reason = "invalid quoted field"
+	}
+	return fmt.Errorf("CSV line %d: %s", parse.Line, reason)
 }
 
 func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, args []string) error {

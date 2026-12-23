@@ -591,3 +591,86 @@ esac
 		t.Fatalf("committed=%v err=%v", committed, err)
 	}
 }
+
+func TestCorruptCheckpointReportsRecoveryWithoutFetchingDetails(t *testing.T) {
+	for _, name := range []string{"truncated", "invalid-digest"} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+			scope := scopeID("synthetic@example.test")
+			data := `{"Scope":"synthetic-private-marker"`
+			if name == "invalid-digest" {
+				id := meetingID("synthetic@example.test", "a")
+				raw, err := json.Marshal(savedProgress{Scope: scope, Rows: map[string]Meeting{id: {ID: id, Summary: "synthetic-private-marker"}}, Digest: strings.Repeat("0", 64)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				data = string(raw)
+			}
+			path, err := progressPath(scope, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			details := 0
+			base := stub(t, "ok")
+			call := func(ctx context.Context, tool string, args, out any) error {
+				if tool == "get_meetings" {
+					details++
+				}
+				return base(ctx, tool, args, out)
+			}
+			rows, err := collect(t.Context(), call, time.Now(), progressOps{loadProgress, saveProgress})
+			if err == nil || !strings.Contains(err.Error(), "checkpoint") || !strings.Contains(err.Error(), "granola-mcp-progress") || strings.Contains(err.Error(), "OAuth") || strings.Contains(err.Error(), "synthetic-private-marker") {
+				t.Fatalf("expected sanitized checkpoint recovery, got %v", err)
+			}
+			if details != 0 || len(rows) != 0 {
+				t.Fatalf("fetched details or returned rows: %d %d", details, len(rows))
+			}
+			preserved, err := os.ReadFile(path)
+			if err != nil || string(preserved) != data {
+				t.Fatal("checkpoint was modified")
+			}
+		})
+	}
+}
+
+func TestProgressWriteFailuresReportDiskGuidance(t *testing.T) {
+	for _, scenario := range []string{"checkpoint", "unlisted"} {
+		t.Run(scenario, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+			operations := progressOps{
+				load: func(string) (map[string]Meeting, error) { return map[string]Meeting{}, nil },
+				save: func(string, map[string]Meeting) error { return errors.New("synthetic-private-marker") },
+			}
+			if scenario == "unlisted" {
+				cache, err := os.UserCacheDir()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(cache, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(cache, "granola-mcp-progress"), []byte("synthetic"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				id := meetingID("synthetic@example.test", "no-longer-listed")
+				operations.load = func(string) (map[string]Meeting, error) {
+					return map[string]Meeting{id: {ID: id, Summary: "synthetic-private-marker"}}, nil
+				}
+			}
+			rows, err := collect(t.Context(), stub(t, "ok"), time.Now(), operations)
+			if err == nil || !strings.Contains(err.Error(), "write") || !strings.Contains(err.Error(), "space") || !strings.Contains(err.Error(), "permissions") || strings.Contains(err.Error(), "OAuth") || strings.Contains(err.Error(), "synthetic-private-marker") || strings.Contains(err.Error(), "delete") {
+				t.Fatalf("expected sanitized cache write guidance, got %v", err)
+			}
+			if len(rows) != 0 {
+				t.Fatalf("returned partial rows after cache write failed: %d", len(rows))
+			}
+		})
+	}
+}

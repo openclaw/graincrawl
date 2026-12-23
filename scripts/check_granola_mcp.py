@@ -63,12 +63,20 @@ def check(root):
         assert (proc.returncode != 0) == fail, (args, proc.stdout[:300], proc.stderr[:150])
         if not fail:
             return json.loads(proc.stdout)["result"]
+        return proc.stdout + proc.stderr
 
 
     run("init")
+    sources = run("sources")["sources"]
+    mcp, = [s for s in sources if s["source"] == "mcp"]
+    assert mcp["allowed"] and mcp["implemented"] and mcp["needs_secret"]
     historical = root / "history.csv"
     historical.write_text("Title,Summary\nSynthetic,Archivehistorymarker\n")
     csv_args = ("import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary")
+    assert b"path or permissions" in run(*csv_args, root / "syntheticfailuresecret.csv", fail=True)
+    malformed = root / "malformed.csv"
+    malformed.write_text("Title,Summary\nsyntheticfailuresecret\n")
+    assert b"CSV line 2: wrong number of fields" in run(*csv_args, malformed, fail=True)
     run(*csv_args, historical)
     large = root / "oversized.csv"
     with large.open("w") as stream:
@@ -81,6 +89,15 @@ def check(root):
     env["GRANOLA_MCP_CONFIG"] = str(config)
     mode = root / "mode"
     mode.write_text("first")
+    cache = home / ("Library/Caches" if sys.platform == "darwin" else ".cache") / "granola-mcp-progress"
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    checkpoint = cache / (hashlib.sha256(b"synthetic@example.test").hexdigest() + ".json")
+    checkpoint.write_bytes(b'{"syntheticfailuresecret":')
+    checkpoint.chmod(0o600)
+    error = run(*sync, fail=True)
+    assert b"granola-mcp-progress" in error and b"OAuth" not in error
+    assert checkpoint.read_bytes() == b'{"syntheticfailuresecret":'
+    checkpoint.rename(root / "preserved-checkpoint")
     for _ in range(2):
         result = run(*sync)
         assert result["notes"] == 2 and result["transcripts"] == 0

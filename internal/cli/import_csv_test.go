@@ -300,3 +300,25 @@ func TestCSVImportRejectsRowsThatCannotBeSnapshotted(t *testing.T) {
 		})
 	}
 }
+
+func TestCSVImportDiagnosticsAreActionableAndPrivate(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "synthetic-private-path.csv")
+	m := csvMapping{path: file, namespace: "personal", title: "Title", summary: "Summary"}
+	if _, _, err := readCSV(m); err == nil || !strings.Contains(err.Error(), "path or permissions") || strings.Contains(err.Error(), file) {
+		t.Fatalf("missing file diagnostic: %v", err)
+	}
+	for _, tc := range []struct{ input, want string }{
+		{"Title,Summary\nsecret,valid\nprivate\n", "line 3: wrong number of fields"},
+		{"Title,Summary\nsecret,valid\nprivate,\"broken\n", "line 3: invalid quoted field"},
+		{"Title,Summary\nsecret,valid\n,private\n", "line 3: row needs title and mapped content"},
+	} {
+		if err := os.WriteFile(file, []byte(tc.input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := readCSV(m)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("expected %q without row contents, got %v", tc.want, err)
+		}
+	}
+}

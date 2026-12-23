@@ -15,7 +15,9 @@ import (
 
 const maxProgressBytes = 64 << 20
 
-var errProgress = errors.New("invalid or inaccessible Granola MCP progress in the user cache")
+var errProgress = errors.New("Granola MCP checkpoint invalid or inaccessible; check permissions or move the damaged checkpoint aside in granola-mcp-progress in your user cache and retry; unfinished summaries may not be recovered")
+
+var errProgressWrite = errors.New("could not write Granola MCP progress in granola-mcp-progress in your user cache; check disk space and permissions, then retry")
 
 type savedProgress struct {
 	Scope  string

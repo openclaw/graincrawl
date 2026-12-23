@@ -25,7 +25,7 @@ Supply values as `--option value` or `--option=value`. Omit an optional selector
 |---|---|
 | `graincrawl init` | Create the config and archive directories. |
 | `graincrawl doctor` | Inspect Granola, config, archive, and unlock state without prompting for Keychain access. |
-| `graincrawl sources` | Show which source adapters the current config allows. |
+| `graincrawl sources` | Show which source adapters the current config allows. MCP requires explicit selection. This report does not check OAuth access. |
 | `graincrawl sync` | Sync from the configured source; `refresh` is an alias. |
 | `graincrawl sync --source private-api` | Require the private desktop API session. |
 | `graincrawl sync --source public-api` | Use Granola's official API with `GRANOLA_PUBLIC_API_KEY`. |
@@ -81,6 +81,8 @@ The TUI detail pane is assembled from the SQLite archive, including note text, t
 Merge imports keep existing local payloads on identity conflicts and preserve tombstones found on either side.
 
 Markdown export exits nonzero if a note's transcript or panels cannot be read. The affected note's output file is left unchanged; files exported earlier in the run remain. Empty transcript and panel sections are valid.
+
+Notes without a creation date keep the existing `0001-01-01-` filename prefix and note-specific hash. This lets a repeat export replace the same file. The date inside the Markdown reads `unknown`.
 
 Each Markdown file is written completely before replacing its destination, with owner-only read/write permissions (`0600`). Existing symbolic and hard links are replaced without changing their targets. A write or replacement failure leaves the previous destination intact.
 
@@ -165,7 +167,9 @@ Sync uses cached credentials. Repeat authorization if access expires. The reader
 
 Each scan covers only the [active workspace](https://docs.granola.ai/help-center/sharing/integrations/mcp). Select each additional workspace in Granola and rerun sync separately. Keep the workspace unchanged during each scan. The crawler never switches workspaces.
 
-A scan lists the rolling window and checks the account again before accepting results. If the quota runs out, retry after an hour. Partial batches are stored as sensitive plaintext under `granola-mcp-progress` in the user's private cache, keyed by account. They are outside the archive and backup. A retry lists the window again and uses saved summaries only for IDs still present. A resumed result can include older text until the next fresh scan. The cache is ignored after seven days and cleared after the archive commit succeeds. If a saved ID disappears before retry, the reader preserves its summary in a separate private plaintext `unlisted-*.json` file in the same cache directory. It cannot distinguish expired access from removal. These files are never imported or backed up automatically. Review and remove them manually. Delete the progress file to restart a damaged or stale batch. When the server marks a listing incomplete, the reader retries smaller time ranges. An empty scan, a persistently incomplete range or an unexpected schema stops the scan. A record with an explicitly empty summary counts as skipped.
+A scan lists the rolling window and checks the account again before accepting results. If the quota runs out, retry after an hour. Partial batches are stored as sensitive plaintext under `granola-mcp-progress` in the user's private cache, keyed by account. They are outside the archive and backup. A retry lists the window again and uses saved summaries only for IDs still present. A resumed result can include older text until the next fresh scan. The cache is ignored after seven days and cleared after the archive commit succeeds. If a saved ID disappears before retry, the reader preserves its summary in a separate private plaintext `unlisted-*.json` file in the same cache directory. It cannot distinguish expired access from removal. These files are never imported or backed up automatically. Review and remove them manually. When the server marks a listing incomplete, the reader retries smaller time ranges. An empty scan, a persistently incomplete range or an unexpected schema stops the scan. A record with an explicitly empty summary counts as skipped.
+
+If a retry reports an invalid or inaccessible checkpoint, check permissions on the private cache directory and file. Move only the affected account's damaged checkpoint to a private location before restarting the scan. Preserve it until you verify the new archive. A fresh scan can miss pending summaries that have left the window. Reauthorizing alone cannot repair a damaged checkpoint.
 
 The archive stores an account-scoped ID, title, meeting time and summary. The reader excludes separate private notes, attachments, transcripts and credentials. Text itself can still contain private information. Tests used synthetic JSON and tagged text responses and a synthetic OAuth cache. The live response format and token renewal remain unverified.
 

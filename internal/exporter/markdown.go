@@ -126,7 +126,7 @@ func renderNote(ctx context.Context, st *store.Store, note model.Note) (string, 
 
 func noteFilename(note model.Note) string {
 	title := safeFilename(valueOr(note.Title, note.ID))
-	date := timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02")
+	date := note.CreatedAt.Format("2006-01-02")
 	return fmt.Sprintf("%s-%s-%x.md", date, title, sha256.Sum256([]byte(note.ID)))
 }
 

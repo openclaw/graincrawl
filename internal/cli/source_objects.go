@@ -43,7 +43,7 @@ func (a App) runSourceObjectList(ctx context.Context, w io.Writer, flags GlobalF
 		return output.WriteEnvelope(w, map[string]any{"kind": kind, "objects": objects})
 	}
 	for _, obj := range objects {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", obj.SourceID, obj.Source, obj.ObservedAt.Format("2006-01-02 15:04:05"))
+		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(obj.SourceID), output.EscapeLine(string(obj.Source)), obj.ObservedAt.Format("2006-01-02 15:04:05"))
 	}
 	return nil
 }

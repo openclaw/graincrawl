@@ -26,7 +26,7 @@ func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, limit
 		return output.WriteEnvelope(w, map[string]any{"notes": notes})
 	}
 	for _, note := range notes {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", note.ID, stringValue(note.Title), timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02"))
+		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(note.ID), output.EscapeLine(stringValue(note.Title)), timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02"))
 	}
 	return nil
 }
@@ -71,7 +71,7 @@ func (a App) runTranscripts(ctx context.Context, w io.Writer, flags GlobalFlags,
 		return output.WriteEnvelope(w, map[string]any{"document_id": args[1], "chunks": chunks})
 	}
 	for _, chunk := range chunks {
-		fmt.Fprintf(w, "[%s] %s\n", chunk.StartTimestamp.Format("15:04:05"), chunk.Text)
+		fmt.Fprintf(w, "[%s] %s\n", chunk.StartTimestamp.Format("15:04:05"), output.EscapeText(chunk.Text))
 	}
 	return nil
 }
@@ -93,11 +93,11 @@ func (a App) runPanels(ctx context.Context, w io.Writer, flags GlobalFlags, args
 		return output.WriteEnvelope(w, map[string]any{"document_id": args[1], "panels": panels})
 	}
 	for _, panel := range panels {
-		fmt.Fprintf(w, "%s\t%s\n", panel.ID, stringValue(panel.Title))
+		fmt.Fprintf(w, "%s\t%s\n", output.EscapeLine(panel.ID), output.EscapeLine(stringValue(panel.Title)))
 		if text := stringValue(panel.ContentMarkdown); text != "" {
-			fmt.Fprintln(w, text)
+			fmt.Fprintln(w, output.EscapeText(text))
 		} else if text := stringValue(panel.ContentPlain); text != "" {
-			fmt.Fprintln(w, text)
+			fmt.Fprintln(w, output.EscapeText(text))
 		}
 	}
 	return nil
@@ -109,10 +109,10 @@ func printNote(w io.Writer, note model.Note) {
 	output.PrintKV(w, "created", timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02 15:04:05"))
 	if text := stringValue(note.NotesMarkdown); text != "" {
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, text)
+		fmt.Fprintln(w, output.EscapeText(text))
 	} else if text := stringValue(note.NotesPlain); text != "" {
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, text)
+		fmt.Fprintln(w, output.EscapeText(text))
 	}
 	summary := stringValue(note.SummaryMarkdown)
 	if summary == "" {
@@ -120,7 +120,7 @@ func printNote(w io.Writer, note model.Note) {
 	}
 	if summary != "" {
 		fmt.Fprintln(w, "\nSummary")
-		fmt.Fprintln(w, summary)
+		fmt.Fprintln(w, output.EscapeText(summary))
 	}
 }
 

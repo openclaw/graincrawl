@@ -11,6 +11,7 @@ import (
 
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/store"
+	"github.com/openclaw/graincrawl/internal/timeutil"
 )
 
 type MarkdownResult struct {
@@ -78,8 +79,8 @@ func renderNote(ctx context.Context, st *store.Store, note model.Note) (string, 
 	fmt.Fprintf(&b, "# %s\n\n", valueOr(note.Title, note.ID))
 	fmt.Fprintf(&b, "- id: `%s`\n", note.ID)
 	fmt.Fprintf(&b, "- source: `%s`\n", note.Source)
-	fmt.Fprintf(&b, "- created: `%s`\n", note.CreatedAt.Format("2006-01-02T15:04:05Z07:00"))
-	fmt.Fprintf(&b, "- updated: `%s`\n\n", note.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"))
+	fmt.Fprintf(&b, "- created: `%s`\n", timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02T15:04:05Z07:00"))
+	fmt.Fprintf(&b, "- updated: `%s`\n\n", timeutil.FormatOrUnknown(note.UpdatedAt, "2006-01-02T15:04:05Z07:00"))
 	if text := valueOr(note.NotesMarkdown, ""); text != "" {
 		b.WriteString(text)
 		b.WriteString("\n\n")
@@ -125,7 +126,7 @@ func renderNote(ctx context.Context, st *store.Store, note model.Note) (string, 
 
 func noteFilename(note model.Note) string {
 	title := safeFilename(valueOr(note.Title, note.ID))
-	date := note.CreatedAt.Format("2006-01-02")
+	date := timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02")
 	return fmt.Sprintf("%s-%s-%x.md", date, title, sha256.Sum256([]byte(note.ID)))
 }
 

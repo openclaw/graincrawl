@@ -25,7 +25,7 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 			result, writeErr = syncMCP(ctx, st, rows)
 			return writeErr
 		})
-		return result, err
+		return mcpReadResult(result, err)
 	}
 	sourceExplicit := opts.Source != ""
 	if opts.Source == "" {
@@ -116,6 +116,14 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 		return runDesktopCache(ctx, cfg, st, opts, decrypt)
 	}
 	return Result{}, fmt.Errorf("source %q is disabled or unsupported in this build", opts.Source)
+}
+
+func mcpReadResult(result Result, err error) (Result, error) {
+	if errors.Is(err, granolamcp.ErrCleanup) {
+		result.Message += "; " + granolamcp.ErrCleanup.Error()
+		return result, nil
+	}
+	return result, err
 }
 
 func runDesktopCache(ctx context.Context, cfg config.Config, st *store.Store, opts Options, decrypt encryptedjson.DecryptFunc) (Result, error) {

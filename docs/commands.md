@@ -29,8 +29,7 @@ Supply values as `--option value` or `--option=value`. Omit an optional selector
 | `graincrawl sync` | Sync from the configured source; `refresh` is an alias. |
 | `graincrawl sync --source private-api` | Require the private desktop API session. |
 | `graincrawl sync --source public-api` | Use Granola's official API with `GRANOLA_PUBLIC_API_KEY`. |
-| `graincrawl sync --source mcp` | Run an explicit 30-day Granola MCP scan using `GRANOLA_MCP_CONFIG`. |
-| `graincrawl sync --source mcp` | [Read recent summaries through Granola MCP](#granola-basic-through-mcp) after authorizing mcporter. |
+| `graincrawl sync --source mcp` | [Read recent summaries through Granola MCP](#granola-basic-through-mcp) after authorizing mcporter. This full scan rejects `--limit`, `--no-transcripts`, `--no-panels` and `--unlock`. |
 | `graincrawl sync --source desktop-cache` | Import the local plaintext desktop cache. |
 | `graincrawl import-csv --namespace <name> --title-column <header> --summary-column <header> <file>` | Import an explicitly mapped CSV export. A transcript column may also be mapped. |
 | `graincrawl sync --limit <n>` | Limit the number of notes processed. |
@@ -139,7 +138,9 @@ graincrawl import-csv --namespace personal --title-column 'Title' \
   --summary-column 'Summary' /private/path/notes.csv
 ```
 
-The column names above are examples and have not been verified against a real Granola export. If the file contains a transcript, add `--transcript-column` with its exact header. Specify a summary column, a transcript column, or both. Use the same namespace when repeating an import from the same account. Each row keeps all its columns and the original CSV bytes are retained in the archive and snapshots. Identical rows with the same column mapping deduplicate. A changed row or different mapping becomes a separate record, and these CSV records do not merge with records from API or cache sources. Blank titles or blank mapped content, duplicate rows, duplicate headers, malformed CSV, links and files above 64 MiB are rejected. No source dates or speaker labels are inferred. Times shown for CSV notes are unknown. Import preserves the CSV's limitations and cannot establish account-wide completeness. This is a manual export and import, and is not an automatic provider sync. Test coverage uses synthetic data only.
+The column names above are examples and have not been verified against a real Granola export. If the file contains a transcript, add `--transcript-column` with its exact header. Specify a summary column, a transcript column, or both. Use the same namespace when repeating an import from the same account. Each row keeps all its columns and the original CSV bytes are retained in the archive and snapshots. Identical rows with the same column mapping deduplicate. A changed row or different mapping becomes a separate record, and these CSV records do not merge with records from API or cache sources. Blank titles or blank mapped content, duplicate rows, duplicate headers, malformed CSV, links and files above 64 MiB are rejected. Portable snapshots also limit each encoded row to 64 MiB, including its newline. The original file is stored as base64, and JSON escaping can expand individual rows. Even a file below the input limit can exceed the snapshot limit. GrainCrawl checks every affected record before commit and rolls back the entire import if any record is too large. Split large exports at CSV record boundaries, keep the header in each file and use the same namespace and mapping. If one record alone exceeds the limit, splitting the file will not help.
+
+No source dates or speaker labels are inferred. Times shown for CSV notes are unknown. Import preserves the CSV's limitations and cannot establish account-wide completeness. This is a manual export and import, and is not an automatic provider sync. Test coverage uses synthetic data only.
 
 ## Granola Basic through MCP
 
@@ -166,4 +167,4 @@ A scan lists the rolling window and checks the account again before accepting re
 
 The archive stores an account-scoped ID, title, meeting time and summary. The reader excludes separate private notes, attachments, transcripts and credentials. Text itself can still contain private information. Tests used synthetic JSON and tagged text responses and a synthetic OAuth cache. The live response format and token renewal remain unverified.
 
-Run `graincrawl sync --source mcp` after authorization. The private desktop and API sources keep their existing defaults. Use [CSV import](#granola-csv-exports) to bring in older exports. The two paths use separate identities and can overlap. No automatic account-wide reconciliation is implied.
+Run `graincrawl sync --source mcp` after authorization. If a sync reports that it committed but could not remove its checkpoint, the notes are already in the archive. Check the permissions on `granola-mcp-progress` in your user cache and remove only the completed checkpoint before the next scan. Keep unfinished batches and `unlisted-*.json` files separate. The private desktop and API sources keep their existing defaults. Use [CSV import](#granola-csv-exports) to bring in older exports. The two paths use separate identities and can overlap. No automatic account-wide reconciliation is implied.

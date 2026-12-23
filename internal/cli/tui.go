@@ -10,6 +10,7 @@ import (
 	cktui "github.com/openclaw/crawlkit/tui"
 	"github.com/openclaw/graincrawl/internal/model"
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
+	"github.com/openclaw/graincrawl/internal/timeutil"
 )
 
 func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, limit int) error {
@@ -19,7 +20,7 @@ func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, limit i
 	}
 	defer rt.Close()
 
-	rows, err := noteRows(ctx, rt, limit)
+	rows, err := noteRows(ctx, rt, limit, flags.JSON)
 	if err != nil {
 		return err
 	}
@@ -28,7 +29,7 @@ func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, limit i
 		Title:          "Granola archive",
 		EmptyMessage:   "graincrawl has no archived notes yet",
 		Rows:           rows,
-		Refresh:        func(ctx context.Context) ([]cktui.Row, error) { return noteRows(ctx, rt, limit) },
+		Refresh:        func(ctx context.Context) ([]cktui.Row, error) { return noteRows(ctx, rt, limit, flags.JSON) },
 		RefreshEvery:   15 * time.Second,
 		JSON:           flags.JSON,
 		Layout:         cktui.LayoutDocument,
@@ -38,14 +39,14 @@ func (a App) runTUI(ctx context.Context, w io.Writer, flags GlobalFlags, limit i
 	})
 }
 
-func noteRows(ctx context.Context, rt gruntime.Runtime, limit int) ([]cktui.Row, error) {
+func noteRows(ctx context.Context, rt gruntime.Runtime, limit int, json bool) ([]cktui.Row, error) {
 	notes, err := rt.Store.ListNotes(ctx, limit)
 	if err != nil {
 		return nil, err
 	}
 	rows := make([]cktui.Row, 0, len(notes))
 	for _, note := range notes {
-		row, err := noteRow(ctx, rt, note)
+		row, err := noteRow(ctx, rt, note, json)
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +55,7 @@ func noteRows(ctx context.Context, rt gruntime.Runtime, limit int) ([]cktui.Row,
 	return rows, nil
 }
 
-func noteRow(ctx context.Context, rt gruntime.Runtime, note model.Note) (cktui.Row, error) {
+func noteRow(ctx context.Context, rt gruntime.Runtime, note model.Note, json bool) (cktui.Row, error) {
 	title := stringValue(note.Title)
 	if title == "" {
 		title = note.ID
@@ -68,6 +69,10 @@ func noteRow(ctx context.Context, rt gruntime.Runtime, note model.Note) (cktui.R
 		"source":     string(note.Source),
 		"created_at": note.CreatedAt.Format(time.RFC3339),
 		"updated_at": note.UpdatedAt.Format(time.RFC3339),
+	}
+	if !json {
+		fields["created_at"] = timeutil.FormatOrUnknown(note.CreatedAt, time.RFC3339)
+		fields["updated_at"] = timeutil.FormatOrUnknown(note.UpdatedAt, time.RFC3339)
 	}
 	if note.Status != nil && *note.Status != "" {
 		fields["status"] = *note.Status

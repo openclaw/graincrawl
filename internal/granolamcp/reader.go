@@ -27,15 +27,20 @@ var ErrUnavailable = errors.New("granola MCP unavailable; check configuration an
 
 var ErrQuota = errors.New("granola MCP detail quota reached; retry after the hourly limit resets")
 
+var ErrCleanup = errors.New("sync committed, but the MCP checkpoint could not be removed; check user cache permissions and remove the stale checkpoint")
+
 type caller func(context.Context, string, any, any) error
 
 func Read(ctx context.Context, persist func([]Meeting) error) error {
 	config := os.Getenv("GRANOLA_MCP_CONFIG")
 	if !filepath.IsAbs(config) {
-		return ErrUnavailable
+		return errors.New("set GRANOLA_MCP_CONFIG to the absolute path of the dedicated Granola MCP configuration")
 	}
 	if err := validateConfig(config); err != nil {
-		return ErrUnavailable
+		return err
+	}
+	if _, err := exec.LookPath("mcporter"); err != nil {
+		return errors.New("mcporter executable not found on PATH; install mcporter and retry")
 	}
 	temporary, err := os.CreateTemp("", "graincrawl-granola-mcp-*.json")
 	if err != nil {
@@ -67,7 +72,10 @@ func Read(ctx context.Context, persist func([]Meeting) error) error {
 		}
 	}
 	if err := clearProgress(scope); err != nil {
-		return ErrUnavailable
+		if archiveErr != nil {
+			return archiveErr
+		}
+		return ErrCleanup
 	}
 	return archiveErr
 }
@@ -163,11 +171,14 @@ func quotaError(raw []byte) error {
 			After int             `json:"retry_after_seconds"`
 			Retry int             `json:"retry_after"`
 			Error json.RawMessage `json:"error"`
+			Issue struct {
+				StatusCode int `json:"statusCode"`
+			} `json:"issue"`
 		}
 		if json.Unmarshal(raw, &e) != nil {
 			return nil
 		}
-		if e.Code == "rate_limit" || e.Type == "rate_limit" || string(e.Error) == `"rate_limit"` {
+		if e.Code == "rate_limit" || e.Type == "rate_limit" || string(e.Error) == `"rate_limit"` || e.Issue.StatusCode == 429 {
 			if e.After == 0 {
 				e.After = e.Retry
 			}

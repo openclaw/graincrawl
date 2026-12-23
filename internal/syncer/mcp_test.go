@@ -74,3 +74,11 @@ func TestMCPRollsBackOnFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPResultCleanupWarningKeepsCommittedOutcome(t *testing.T) {
+	initial := Result{Source: model.SourceMCP, Notes: 1, Message: "completed"}
+	result, err := mcpReadResult(initial, granolamcp.ErrCleanup)
+	if err != nil || result.Notes != 1 || !strings.Contains(result.Message, "checkpoint") {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}

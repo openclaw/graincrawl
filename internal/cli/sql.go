@@ -40,8 +40,11 @@ func (a App) runSQL(ctx context.Context, w io.Writer, flags GlobalFlags, args []
 }
 
 func printSQLRows(w io.Writer, cols []string, rows [][]string) {
+	for i := range cols {
+		cols[i] = output.EscapeLine(cols[i])
+	}
 	fmt.Fprintln(w, strings.Join(cols, "\t"))
 	for _, row := range rows {
-		fmt.Fprintln(w, strings.Join(row, "\t"))
+		fmt.Fprintln(w, output.EscapeText(strings.Join(row, "\t")))
 	}
 }

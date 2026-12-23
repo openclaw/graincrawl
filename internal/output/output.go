@@ -23,5 +23,5 @@ func WriteEnvelope(w io.Writer, value any) error {
 }
 
 func PrintKV(w io.Writer, key string, value any) {
-	fmt.Fprintf(w, "%s: %v\n", key, value)
+	fmt.Fprintf(w, "%s: %s\n", key, EscapeLine(fmt.Sprint(value)))
 }

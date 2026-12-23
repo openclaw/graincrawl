@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Text output: show control characters in names and messages as codes and keep labels on one line.
+
 ## 0.4.13 - 2026-12-22
 
 **Highlights:** `sync --help` and `refresh --help` could start a real sync. Both now show usage without opening the archive. #201

@@ -2,9 +2,62 @@ package granolamcp
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestUnlistedExpiryOnlyRemovesVerifiedFilesForCurrentScope(t *testing.T) {
+	home := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(key, home)
+	}
+	scope := scopeID("synthetic@example.test")
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	makeFile := func(scope, name string) string {
+		t.Helper()
+		id := meetingID("synthetic@example.test", name)
+		rows := map[string]Meeting{id: {ID: id, Summary: "synthetic"}}
+		if err := saveUnlisted(scope, rows); err != nil {
+			t.Fatal(err)
+		}
+		active, _ := progressPath(scope, false)
+		digest, _ := progressDigest(scope, rows)
+		return filepath.Join(filepath.Dir(active), "unlisted-"+digest+".json")
+	}
+	expired := makeFile(scope, "expired")
+	recent := makeFile(scope, "recent")
+	other := makeFile(scopeID("other@example.test"), "other")
+	damaged := makeFile(scope, "damaged")
+	extended := makeFile(scope, "extended")
+	raw, err := os.ReadFile(extended)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(extended, append([]byte(`{"extra":"new",`), raw[1:]...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(damaged, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{expired, other, damaged, extended} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := loadProgress(scope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(expired); !os.IsNotExist(err) {
+		t.Fatal("expired recovery still exists")
+	}
+	for _, path := range []string{recent, other, damaged, extended} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestResumeCacheIsPrivateAccountScopedAndChecked(t *testing.T) {
 	home := t.TempDir()

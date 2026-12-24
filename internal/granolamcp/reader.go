@@ -373,6 +373,12 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	if err := scan(now.Add(-30*24*time.Hour), now); err != nil {
 		return nil, err
 	}
+	if len(ids) == 0 {
+		return nil, ErrIncomplete
+	}
+	if err := sameAccount(ctx, call, email); err != nil {
+		return nil, err
+	}
 	scope := scopeID(email)
 	if workspace != "" {
 		scope = scopeID(email + "\x00" + workspace)
@@ -405,6 +411,9 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	}
 	if len(orphaned) > 0 {
 		if err := saveUnlisted(scope, orphaned); err != nil {
+			return nil, errProgressWrite
+		}
+		if err := p.save(scope, cached); err != nil {
 			return nil, errProgressWrite
 		}
 	}

@@ -1,6 +1,7 @@
 package granolamcp
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 )
 
 const maxProgressBytes = 64 << 20
+const progressLifetime = 7 * 24 * time.Hour
 
 var errProgress = errors.New("Granola MCP checkpoint invalid or inaccessible; check permissions or move the damaged checkpoint aside in granola-mcp-progress in your user cache and retry; unfinished summaries may not be recovered")
 
@@ -77,6 +79,15 @@ func loadProgress(scope string) (map[string]Meeting, error) {
 	if err != nil || path == "" {
 		return empty, err
 	}
+	rows, err := loadActive(path, scope)
+	if err != nil || expireUnlisted(filepath.Dir(path), scope) != nil {
+		return nil, errProgress
+	}
+	return rows, nil
+}
+
+func loadActive(path, scope string) (map[string]Meeting, error) {
+	empty := make(map[string]Meeting)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return empty, nil
@@ -84,9 +95,13 @@ func loadProgress(scope string) (map[string]Meeting, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > maxProgressBytes {
 		return nil, errProgress
 	}
-	if time.Since(info.ModTime()) > 7*24*time.Hour {
+	if time.Since(info.ModTime()) >= progressLifetime {
 		return empty, nil
 	}
+	return readProgress(path, scope, info)
+}
+
+func readProgress(path, scope string, info os.FileInfo) (map[string]Meeting, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errProgress
@@ -105,10 +120,47 @@ func loadProgress(scope string) (map[string]Meeting, error) {
 	if err != nil || digest != p.Digest {
 		return nil, errProgress
 	}
+	if filepath.Base(path) != scope+".json" {
+		canonical, err := json.Marshal(p)
+		if err != nil || filepath.Base(path) != "unlisted-"+digest+".json" || !bytes.Equal(raw, canonical) {
+			return nil, errProgress
+		}
+	}
 	return p.Rows, nil
 }
 
+func expireUnlisted(dir, scope string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return errProgress
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "unlisted-") || !strings.HasSuffix(name, ".json") ||
+			!validDigest(strings.TrimSuffix(strings.TrimPrefix(name, "unlisted-"), ".json")) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 ||
+			info.Size() > maxProgressBytes || time.Since(info.ModTime()) < progressLifetime {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if _, err := readProgress(path, scope, info); err != nil {
+			continue
+		}
+		current, err := os.Lstat(path)
+		if err != nil || !os.SameFile(info, current) || !current.ModTime().Equal(info.ModTime()) || os.Remove(path) != nil {
+			return errProgress
+		}
+	}
+	return nil
+}
+
 func saveProgress(scope string, rows map[string]Meeting) error {
+	if len(rows) == 0 {
+		return clearProgress(scope)
+	}
 	return writeProgress(scope, rows, false)
 }
 

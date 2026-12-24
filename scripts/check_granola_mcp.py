@@ -26,12 +26,22 @@ elif tool == "granola.search_meetings":
     assert "from_date" in args and "to_date" in args
     if mode == "partial":
         reply = dict(meetings=[], completion_status="incomplete")
+    elif mode == "empty":
+        reply = dict(meetings=[], completion_status="complete")
+    elif mode in ("seed", "moved", "gone"):
+        start = {"seed": 0, "moved": 1, "gone": 10}[mode]
+        reply = dict(meetings=[dict(id=f"x{i:02d}") for i in range(start, 11)], completion_status="complete")
     elif not args.get("cursor"):
         reply = dict(meetings=[], next_cursor="next")
     else:
         reply = dict(meetings=[dict(id="a", duplicate_recordings=dict(other_ids=["b"]))], completion_status="complete")
 elif tool == "granola.get_meetings":
     ids = args["meeting_ids"]
+    if mode in ("seed", "moved", "gone"):
+        if mode == "seed" and len(ids) == 10:
+            print(json.dumps(dict(meetings=[dict(id=i, title="Synthetic", summary="Pending "+i) for i in ids])))
+            sys.exit(0)
+        sys.exit('{"issue":{"statusCode":429}}')
     assert set(ids) == {"a", "b"}
     reply = dict(meetings=[dict(id=mid, title="Synthetic "+mid, meeting_at="2026-01-15T14:00:00Z",
                  summary="Granolasynth "+mode+mid, private_notes="syntheticprivatemarker", url="https://invalid.test/signedmarker")
@@ -98,6 +108,29 @@ def check(root):
     assert b"granola-mcp-progress" in error and b"OAuth" not in error
     assert checkpoint.read_bytes() == b'{"syntheticfailuresecret":'
     checkpoint.rename(root / "preserved-checkpoint")
+    mode.write_text("seed")
+    assert b"quota" in run(*sync, fail=True)
+    saved = checkpoint.read_bytes()
+    mode.write_text("empty")
+    run(*sync, fail=True)
+    assert checkpoint.read_bytes() == saved and not list(cache.glob("unlisted-*.json"))
+    mode.write_text("moved")
+    assert b"quota" in run(*sync, fail=True)
+    recovery, = cache.glob("unlisted-*.json")
+    assert len(json.loads(recovery.read_text())["Rows"]) == 1
+    recovery.unlink()
+    assert b"quota" in run(*sync, fail=True)
+    assert not list(cache.glob("unlisted-*.json")), "retry recreated manually removed summary"
+    assert len(json.loads(checkpoint.read_text())["Rows"]) == 9
+    mode.write_text("gone")
+    assert b"quota" in run(*sync, fail=True)
+    recovery, = cache.glob("unlisted-*.json")
+    assert not checkpoint.exists() and len(json.loads(recovery.read_text())["Rows"]) == 9
+    os.utime(recovery, (1, 1))
+    assert b"quota" in run(*sync, fail=True)
+    assert not recovery.exists()
+    print("granola-mcp-progress/unlisted-*.json: 1 moved, 9 retained, removal survived 429 retry, expired recovery removed")
+    mode.write_text("first")
     for _ in range(2):
         result = run(*sync)
         assert result["notes"] == 2 and result["transcripts"] == 0

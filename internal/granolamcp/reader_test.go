@@ -529,29 +529,31 @@ func TestFullyOmittedBatchShrinks(t *testing.T) {
 	}
 }
 
-func TestRecoveryCleanupFailureKeepsCachedDetails(t *testing.T) {
-	base := stub(t, "ok")
-	call := func(ctx context.Context, tool string, args, out any) error {
-		if tool == "get_meetings" {
-			t.Fatal("refetched a completed batch")
-		}
-		return base(ctx, tool, args, out)
-	}
-	var warning error
-	p := progressOps{
-		load: func(string) (map[string]Meeting, error) {
-			rows := make(map[string]Meeting)
-			for _, name := range []string{"a", "b"} {
-				id := meetingID("synthetic@example.test", name)
-				rows[id] = Meeting{ID: id, Summary: "cached"}
+func TestVerifiedDetailsSurviveFinalAccountOutage(t *testing.T) {
+	for _, identified := range []bool{false, true} {
+		base := stub(t, "ok")
+		fetched, saved := false, 0
+		call := func(ctx context.Context, tool string, args, out any) error {
+			if tool == "get_account_info" && fetched {
+				return ErrServiceUnavailable
 			}
-			return rows, errRecoveryCleanup
-		},
-		warn: func(err error) { warning = err },
-	}
-	rows, err := collect(t.Context(), call, time.Now(), p)
-	if err != nil || len(rows) != 2 || !errors.Is(warning, errRecoveryCleanup) {
-		t.Fatalf("cached rows=%d warning=%v err=%v", len(rows), warning, err)
+			err := base(ctx, tool, args, out)
+			if tool == "get_meetings" {
+				fetched = true
+				if identified {
+					out.(*detail).Email = "synthetic@example.test"
+				}
+			}
+			return err
+		}
+		p := progressOps{
+			load: func(string) (map[string]Meeting, error) { return nil, nil },
+			save: func(_ string, rows map[string]Meeting) error { saved = len(rows); return nil },
+		}
+		rows, err := collect(t.Context(), call, time.Now(), p)
+		if !errors.Is(err, ErrServiceUnavailable) || len(rows) != 0 || (identified && saved != 2) || (!identified && saved != 0) {
+			t.Fatalf("identified=%v saved=%d err=%v", identified, saved, err)
+		}
 	}
 }
 

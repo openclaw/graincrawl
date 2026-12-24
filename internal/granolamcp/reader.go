@@ -31,8 +31,8 @@ var ErrQuota = errors.New("granola MCP detail quota reached; retry after the hou
 
 var ErrCleanup = errors.New("sync committed, but the MCP checkpoint could not be removed; check user cache permissions and remove the stale checkpoint")
 
-var errRecoveryCleanup = errors.New("could not expire Granola recovery files; check permissions on granola-mcp-progress/unlisted-*.json in the user cache")
-var errRecovered = errors.New("unlisted summaries saved outside snapshots in granola-mcp-progress/unlisted-*.json in the user cache; save any needed copy before automatic cleanup after seven days")
+var errStale = errors.New("old pending summaries preserved outside snapshots in granola-mcp-progress/stale-*.json in the user cache; review and remove manually")
+var errRecovered = errors.New("unlisted summaries saved outside snapshots in granola-mcp-progress/unlisted-*.json in the user cache; review and remove manually")
 
 type CommittedWarning struct{ error }
 
@@ -64,12 +64,12 @@ func Read(ctx context.Context, persist func([]Meeting) error) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	var scope string
-	load := func(key string) (map[string]Meeting, error) {
-		scope = key
-		return loadProgress(key)
-	}
 	var warnings []error
 	warn := func(err error) { warnings = append(warnings, err) }
+	load := func(key string) (map[string]Meeting, error) {
+		scope = key
+		return loadWithRecovery(key, func() { warn(errStale) })
+	}
 	defer func() {
 		if len(warnings) == 0 {
 			return
@@ -193,13 +193,14 @@ func providerError(raw []byte) error {
 			Retry int             `json:"retry_after"`
 			Error json.RawMessage `json:"error"`
 			Issue struct {
-				StatusCode int `json:"statusCode"`
+				StatusCode int    `json:"statusCode"`
+				Kind       string `json:"kind"`
 			} `json:"issue"`
 		}
 		if json.Unmarshal(raw, &e) != nil {
 			return nil
 		}
-		if e.Issue.StatusCode == 503 {
+		if e.Issue.Kind == "offline" || (e.Issue.StatusCode >= 500 && e.Issue.StatusCode < 600) {
 			return ErrServiceUnavailable
 		}
 		if e.Code == "rate_limit" || e.Type == "rate_limit" || string(e.Error) == `"rate_limit"` || e.Issue.StatusCode == 429 {
@@ -409,9 +410,10 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		scope = scopeID(email + "\x00" + workspace)
 	}
 	cached, err := p.load(scope)
-	if errors.Is(err, errRecoveryCleanup) && p.warn != nil {
-		p.warn(errRecoveryCleanup)
-	} else if err != nil {
+	if errors.Is(err, errProgressWrite) {
+		return nil, errProgressWrite
+	}
+	if err != nil {
 		return nil, errProgress
 	}
 	if cached == nil {
@@ -452,15 +454,6 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		if _, ok := cached[meetingID(email, id)]; !ok {
 			remaining = append(remaining, id)
 		}
-	}
-	save := func() error {
-		if err := sameAccount(ctx, call, email); err != nil {
-			return err
-		}
-		if err := p.save(scope, cached); err != nil {
-			return errProgressWrite
-		}
-		return nil
 	}
 	requests, batchSize := 0, 10
 	for len(remaining) > 0 {
@@ -533,8 +526,13 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 			continue
 		}
 		remaining = append(omitted, remaining[count:]...)
-		if err := save(); err != nil {
-			return nil, err
+		if d.Email == "" {
+			if err := sameAccount(ctx, call, email); err != nil {
+				return nil, err
+			}
+		}
+		if err := p.save(scope, cached); err != nil {
+			return nil, errProgressWrite
 		}
 	}
 	if err := sameAccount(ctx, call, email); err != nil {

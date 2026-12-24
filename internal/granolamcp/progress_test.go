@@ -8,7 +8,11 @@ import (
 	"time"
 )
 
-func TestUnlistedExpiryOnlyRemovesVerifiedFilesForCurrentScope(t *testing.T) {
+func loadProgress(scope string) (map[string]Meeting, error) {
+	return loadWithRecovery(scope, nil)
+}
+
+func TestRecoveryFilesAreNeverAutomaticallyRemoved(t *testing.T) {
 	home := t.TempDir()
 	for _, key := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
 		t.Setenv(key, home)
@@ -49,10 +53,7 @@ func TestUnlistedExpiryOnlyRemovesVerifiedFilesForCurrentScope(t *testing.T) {
 	if _, err := loadProgress(scope); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(expired); !os.IsNotExist(err) {
-		t.Fatal("expired recovery still exists")
-	}
-	for _, path := range []string{recent, other, damaged, extended} {
+	for _, path := range []string{expired, recent, other, damaged, extended} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)
 		}

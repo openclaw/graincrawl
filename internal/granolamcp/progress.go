@@ -73,24 +73,12 @@ func progressDigest(scope string, rows map[string]Meeting) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(append([]byte(scope), raw...))), nil
 }
 
-func loadProgress(scope string) (map[string]Meeting, error) {
+func loadWithRecovery(scope string, recovered func()) (map[string]Meeting, error) {
 	empty := make(map[string]Meeting)
 	path, err := progressPath(scope, false)
 	if err != nil || path == "" {
 		return empty, err
 	}
-	rows, err := loadActive(path, scope)
-	if err != nil {
-		return nil, errProgress
-	}
-	if expireUnlisted(filepath.Dir(path), scope) != nil {
-		return rows, errRecoveryCleanup
-	}
-	return rows, nil
-}
-
-func loadActive(path, scope string) (map[string]Meeting, error) {
-	empty := make(map[string]Meeting)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return empty, nil
@@ -98,13 +86,6 @@ func loadActive(path, scope string) (map[string]Meeting, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > maxProgressBytes {
 		return nil, errProgress
 	}
-	if time.Since(info.ModTime()) >= progressLifetime {
-		return empty, nil
-	}
-	return readProgress(path, scope, info)
-}
-
-func readProgress(path, scope string, info os.FileInfo) (map[string]Meeting, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errProgress
@@ -123,39 +104,35 @@ func readProgress(path, scope string, info os.FileInfo) (map[string]Meeting, err
 	if err != nil || digest != p.Digest {
 		return nil, errProgress
 	}
-	if filepath.Base(path) != scope+".json" {
-		canonical, err := json.Marshal(p)
-		if err != nil || filepath.Base(path) != "unlisted-"+digest+".json" || !bytes.Equal(raw, canonical) {
-			return nil, errProgress
+	canonical, err := json.Marshal(p)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return nil, errProgress
+	}
+	if time.Since(info.ModTime()) >= progressLifetime {
+		if err := preserveStale(path, opened); err != nil {
+			return nil, errProgressWrite
 		}
+		if recovered != nil {
+			recovered()
+		}
+		return empty, nil
 	}
 	return p.Rows, nil
 }
 
-func expireUnlisted(dir, scope string) error {
-	entries, err := os.ReadDir(dir)
+func preserveStale(path string, opened os.FileInfo) error {
+	dst, err := os.CreateTemp(filepath.Dir(path), "stale-*.json")
 	if err != nil {
-		return errProgress
+		return err
 	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasPrefix(name, "unlisted-") || !strings.HasSuffix(name, ".json") ||
-			!validDigest(strings.TrimSuffix(strings.TrimPrefix(name, "unlisted-"), ".json")) {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 ||
-			info.Size() > maxProgressBytes || time.Since(info.ModTime()) < progressLifetime {
-			continue
-		}
-		path := filepath.Join(dir, name)
-		if _, err := readProgress(path, scope, info); err != nil {
-			continue
-		}
-		current, err := os.Lstat(path)
-		if err != nil || !os.SameFile(info, current) || !current.ModTime().Equal(info.ModTime()) || os.Remove(path) != nil {
-			return errProgress
-		}
+	if err := dst.Close(); err != nil {
+		os.Remove(dst.Name())
+		return err
+	}
+	current, err := os.Lstat(path)
+	if err != nil || !os.SameFile(opened, current) || os.Rename(path, dst.Name()) != nil {
+		os.Remove(dst.Name())
+		return errProgress
 	}
 	return nil
 }
@@ -198,6 +175,19 @@ func writeProgress(scope string, rows map[string]Meeting, unlisted bool) error {
 	}
 	if closeErr := f.Close(); err != nil || closeErr != nil {
 		return errProgress
+	}
+	if unlisted {
+		if err := os.Link(f.Name(), path); err != nil {
+			info, statErr := os.Lstat(path)
+			if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != int64(len(raw)) {
+				return errProgress
+			}
+			existing, readErr := os.ReadFile(path)
+			if readErr != nil || !bytes.Equal(existing, raw) {
+				return errProgress
+			}
+		}
+		return nil
 	}
 	if os.Rename(f.Name(), path) != nil {
 		return errProgress

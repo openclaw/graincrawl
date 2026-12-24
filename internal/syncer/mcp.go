@@ -28,7 +28,7 @@ func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings [
 		}
 	}
 	if len(meetings) == skipped {
-		return result, errors.New("MCP returned no usable summaries")
+		return result, errors.New("MCP returned no usable summaries; check the selected workspace or try again when summaries are available")
 	}
 	tx, err := st.DB().BeginTx(ctx, nil)
 	if err != nil {

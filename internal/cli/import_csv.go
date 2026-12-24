@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -16,12 +15,12 @@ import (
 	"github.com/openclaw/graincrawl/internal/hashutil"
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/output"
+	"github.com/openclaw/graincrawl/internal/portable"
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
 const csvLimit = 64 << 20
-const csvSnapshotRowLimit = 64 << 20
 const csvSource model.Source = "csv-export"
 
 type csvMapping struct{ path, namespace, title, summary, transcript string }
@@ -196,11 +195,11 @@ func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, a
 	if err = store.UpsertSourceObjectTx(ctx, tx, store.SourceObject{Source: csvSource, Kind: "csv_export", SourceID: fileID, PayloadJSON: string(payload), PayloadHash: hashutil.String(string(payload)), ObservedAt: now}); err != nil {
 		return err
 	}
-	if err = checkCSVSnapshotRow(ctx, tx, `SELECT * FROM source_objects WHERE source = ? AND kind = ? AND source_id = ?`, string(csvSource), "csv_export", fileID); err != nil {
-		return err
-	}
 	transcripts := 0
+	rowIDs := make(map[string]bool, len(rows))
+	transcriptIDs := make(map[string]bool, len(rows))
 	for _, row := range rows {
+		rowIDs[row.id] = true
 		object, err := json.Marshal(row.data)
 		if err != nil {
 			return err
@@ -221,16 +220,22 @@ func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, a
 				return err
 			}
 			transcripts++
-			if err = checkCSVSnapshotRow(ctx, tx, `SELECT * FROM transcript_chunks WHERE id = ?`, chunk.ID); err != nil {
-				return err
-			}
+			transcriptIDs[chunk.ID] = true
 		}
-		if err = checkCSVSnapshotRow(ctx, tx, `SELECT * FROM source_objects WHERE source = ? AND kind = ? AND source_id = ?`, string(csvSource), "csv_row", row.id); err != nil {
-			return err
+	}
+	expected := map[string]int{"source_objects": len(rows) + 1, "notes": len(rows), "transcript_chunks": transcripts}
+	if err = portable.ValidateRows(ctx, tx, expected, func(table string, record map[string]any) (bool, error) {
+		switch table {
+		case "source_objects":
+			return record["source"] == string(csvSource) && ((record["kind"] == "csv_export" && record["source_id"] == fileID) || (record["kind"] == "csv_row" && rowIDs[fmt.Sprint(record["source_id"])])), nil
+		case "notes":
+			return rowIDs[fmt.Sprint(record["id"])], nil
+		case "transcript_chunks":
+			return transcriptIDs[fmt.Sprint(record["id"])], nil
 		}
-		if err = checkCSVSnapshotRow(ctx, tx, `SELECT * FROM notes WHERE id = ?`, row.id); err != nil {
-			return err
-		}
+		return false, nil
+	}); err != nil {
+		return errors.New("CSV snapshot validation failed; check temporary storage and ensure each record fits snapshot limits")
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -242,45 +247,4 @@ func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, a
 	output.PrintKV(w, "notes", len(rows))
 	output.PrintKV(w, "transcripts", transcripts)
 	return nil
-}
-
-func checkCSVSnapshotRow(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
-	rows, err := tx.QueryContext(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return err
-	}
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		return errors.New("CSV snapshot validation could not find record")
-	}
-	values := make([]any, len(cols))
-	ptrs := make([]any, len(cols))
-	for i := range values {
-		ptrs[i] = &values[i]
-	}
-	if err := rows.Scan(ptrs...); err != nil {
-		return err
-	}
-	record := make(map[string]any, len(cols))
-	for i, col := range cols {
-		if _, ok := values[i].([]byte); ok {
-			return errors.New("CSV record cannot be stored in a portable snapshot")
-		}
-		record[col] = values[i]
-	}
-	encoded, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	if len(encoded)+1 > csvSnapshotRowLimit {
-		return errors.New("CSV record exceeds the 64 MiB snapshot row limit; use a smaller export")
-	}
-	return rows.Err()
 }

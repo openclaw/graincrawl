@@ -3,8 +3,10 @@ package portable
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -37,6 +39,29 @@ func Export(ctx context.Context, st *store.Store, opts Options) (Manifest, error
 		RootDir: opts.RootDir,
 		Tables:  Tables,
 	})
+}
+
+func ValidateRows(ctx context.Context, tx *sql.Tx, expected map[string]int, filter cksnapshot.RowFilter) (resultErr error) {
+	root, err := os.MkdirTemp("", "graincrawl-snapshot-validation-")
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(root)) }()
+	manifest, err := cksnapshot.Export(ctx, cksnapshot.ExportOptions{
+		ReadTx: tx, RootDir: root, Tables: slices.Sorted(maps.Keys(expected)), Filter: filter,
+	})
+	if err != nil {
+		return err
+	}
+	if len(manifest.Tables) != len(expected) {
+		return errors.New("snapshot validation did not inspect all tables")
+	}
+	for _, table := range manifest.Tables {
+		if count, ok := expected[table.Name]; !ok || table.Rows != count {
+			return errors.New("snapshot validation did not inspect all imported records")
+		}
+	}
+	return nil
 }
 
 func Import(ctx context.Context, st *store.Store, opts Options) (Manifest, error) {

@@ -301,6 +301,52 @@ func TestCSVImportRejectsRowsThatCannotBeSnapshotted(t *testing.T) {
 	}
 }
 
+func TestCSVImportRejectsValuesSnapshotCannotRepresent(t *testing.T) {
+	root := t.TempDir()
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+		t.Setenv(key, filepath.Join(root, key))
+	}
+	cfgPath := writeTestConfig(t)
+	cfg, _, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), cfg.Paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		`ALTER TABLE notes ADD COLUMN snapshot_number INTEGER`,
+		`CREATE TRIGGER invalid_snapshot_number AFTER INSERT ON notes BEGIN UPDATE notes SET snapshot_number = 9007199254740992 WHERE id = NEW.id; END`,
+	} {
+		if _, err := st.DB().ExecContext(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "input.csv")
+	if err := os.WriteFile(file, []byte("Title,Summary\nSynthetic,Summary\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--config", cfgPath, "import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary", file}
+	if err := (App{}).Run(t.Context(), args); err == nil {
+		t.Fatal("import accepted a value that the snapshot encoder rejects")
+	}
+	st, err = store.Open(t.Context(), cfg.Paths.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for _, table := range []string{"notes", "transcript_chunks", "source_objects"} {
+		var count int
+		if err := st.DB().QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("%s has %d rows: %v", table, count, err)
+		}
+	}
+}
+
 func TestCSVImportDiagnosticsAreActionableAndPrivate(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "synthetic-private-path.csv")

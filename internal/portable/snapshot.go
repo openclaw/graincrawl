@@ -3,6 +3,7 @@ package portable
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,14 +42,60 @@ func Export(ctx context.Context, st *store.Store, opts Options) (Manifest, error
 	})
 }
 
-func ValidateRows(ctx context.Context, tx *sql.Tx, expected map[string]int, filter cksnapshot.RowFilter) (resultErr error) {
+func ValidateCSVRows(ctx context.Context, tx *sql.Tx, fileID string, rows, chunks []string) (resultErr error) {
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP TABLE csv_validation_ids(kind TEXT, id TEXT, PRIMARY KEY(kind,id))"); err != nil {
+		return err
+	}
+	defer func() {
+		_, err := tx.ExecContext(ctx, "DROP TABLE temp.csv_validation_ids")
+		resultErr = errors.Join(resultErr, err)
+	}()
+	for kind, ids := range map[string][]string{"csv_export": {fileID}, "csv_row": rows, "chunk": chunks} {
+		if len(ids) == 0 {
+			continue
+		}
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO temp.csv_validation_ids SELECT ?, value FROM json_each(?)", kind, string(raw)); err != nil {
+			return err
+		}
+	}
+	expected := map[string]int{"csv_objects": len(rows) + 1, "csv_notes": len(rows), "csv_chunks": len(chunks)}
+	for name, query := range csvValidationQueries {
+		if expected[name] == 0 {
+			delete(expected, name)
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "CREATE TEMP VIEW "+name+" AS "+query); err != nil {
+			return err
+		}
+		defer func() {
+			_, err := tx.ExecContext(ctx, "DROP VIEW temp."+name)
+			resultErr = errors.Join(resultErr, err)
+		}()
+	}
+	return validateRows(ctx, tx, expected)
+}
+
+var csvValidationQueries = map[string]string{
+	"csv_objects": `SELECT o.* FROM temp.csv_validation_ids i CROSS JOIN main.source_objects o
+		WHERE i.kind IN ('csv_export','csv_row') AND o.source='csv-export' AND o.kind=i.kind AND o.source_id=i.id`,
+	"csv_notes": `SELECT n.* FROM temp.csv_validation_ids i CROSS JOIN main.notes n
+		WHERE i.kind='csv_row' AND n.id=i.id`,
+	"csv_chunks": `SELECT c.* FROM temp.csv_validation_ids i CROSS JOIN main.transcript_chunks c
+		WHERE i.kind='chunk' AND c.id=i.id`,
+}
+
+func validateRows(ctx context.Context, tx *sql.Tx, expected map[string]int) (resultErr error) {
 	root, err := os.MkdirTemp("", "graincrawl-snapshot-validation-")
 	if err != nil {
 		return err
 	}
 	defer func() { resultErr = errors.Join(resultErr, os.RemoveAll(root)) }()
 	manifest, err := cksnapshot.Export(ctx, cksnapshot.ExportOptions{
-		ReadTx: tx, RootDir: root, Tables: slices.Sorted(maps.Keys(expected)), Filter: filter,
+		ReadTx: tx, RootDir: root, Tables: slices.Sorted(maps.Keys(expected)),
 	})
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ args = json.loads(a[a.index("--args")+1])
 tool = next(x for x in a if x.startswith("granola."))
 mode = Path(__file__).with_name("mode").read_text()
 if mode == "expired":
-    sys.exit("syntheticfailuresecret")
+    sys.exit('{"issue":{"kind":"auth","message":"syntheticfailuresecret"}}')
 if mode == "offline":
     sys.exit('{"issue":{"kind":"offline","message":"syntheticfailuresecret"}}')
 if mode == "outage":
@@ -165,7 +165,9 @@ def check(root):
         assert result["notes"] == 2 and result["transcripts"] == 0
     assert recovery.exists() and stale.read_bytes() == saved
     print("Manual removal survived retry, 9 unlisted and 10 stale summaries preserved after successful sync")
-    for failure in ("missing", "partial", "expired"):
+    mode.write_text("expired")
+    assert b"mcporter auth granola" in run(*sync, fail=True)
+    for failure in ("missing", "partial"):
         mode.write_text(failure)
         run(*sync, fail=True)
     mode.write_text("second")
@@ -206,6 +208,13 @@ def check(root):
             assert original == historical.read_bytes()
             rows = db.execute("select payload_json from source_objects where kind='mcp_meeting'").fetchall()
             assert len(rows) == 4 and all("syntheticprivatemarker" not in row[0] and "signedmarker" not in row[0] for row in rows)
+    with sqlite3.connect(fresh/"grain.db") as db:
+        db.execute("delete from source_objects where kind='mcp_meeting'")
+    run("snapshot", "create", "--out", root/"notes-only")
+    env.update(HOME=str(other), GRAINCRAWL_DB_PATH=str(other/"grain.db"))
+    assert b"separate archive" in run("import", root/"notes-only", fail=True)
+    print("Different-account MCP notes rejected even without revisions")
+    env.update(HOME=str(fresh), GRAINCRAWL_DB_PATH=str(fresh/"grain.db"))
     assert "Archivehistorymarker" in json.dumps(run("search", "Archivehistorymarker"))
     assert "Granolasynth" in json.dumps(run("search", "Granolasynth"))
     print("Oversized CSV rejected, original CSV restored, SHA-256", hashlib.sha256(original).hexdigest())

@@ -17,6 +17,9 @@ func CheckMCPAccount(ctx context.Context, db interface {
 		WITH accounts(prefix) AS (
 			SELECT substr(document_id, 1, 4 + instr(substr(document_id, 5), ':'))
 			FROM source_objects WHERE kind = 'mcp_meeting'
+			UNION ALL
+			SELECT substr(id, 1, 4 + instr(substr(id, 5), ':'))
+			FROM notes WHERE source = 'mcp'
 		)
 		SELECT coalesce(min(prefix), ''), coalesce(max(prefix), '') FROM accounts`).Scan(&first, &last)
 	if err != nil {

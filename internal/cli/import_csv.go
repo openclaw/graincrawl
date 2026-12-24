@@ -196,10 +196,10 @@ func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, a
 		return err
 	}
 	transcripts := 0
-	rowIDs := make(map[string]bool, len(rows))
-	transcriptIDs := make(map[string]bool, len(rows))
+	rowIDs := make([]string, 0, len(rows))
+	var transcriptIDs []string
 	for _, row := range rows {
-		rowIDs[row.id] = true
+		rowIDs = append(rowIDs, row.id)
 		object, err := json.Marshal(row.data)
 		if err != nil {
 			return err
@@ -220,21 +220,10 @@ func (a App) runImportCSV(ctx context.Context, w io.Writer, flags GlobalFlags, a
 				return err
 			}
 			transcripts++
-			transcriptIDs[chunk.ID] = true
+			transcriptIDs = append(transcriptIDs, chunk.ID)
 		}
 	}
-	expected := map[string]int{"source_objects": len(rows) + 1, "notes": len(rows), "transcript_chunks": transcripts}
-	if err = portable.ValidateRows(ctx, tx, expected, func(table string, record map[string]any) (bool, error) {
-		switch table {
-		case "source_objects":
-			return record["source"] == string(csvSource) && ((record["kind"] == "csv_export" && record["source_id"] == fileID) || (record["kind"] == "csv_row" && rowIDs[fmt.Sprint(record["source_id"])])), nil
-		case "notes":
-			return rowIDs[fmt.Sprint(record["id"])], nil
-		case "transcript_chunks":
-			return transcriptIDs[fmt.Sprint(record["id"])], nil
-		}
-		return false, nil
-	}); err != nil {
+	if err = portable.ValidateCSVRows(ctx, tx, fileID, rowIDs, transcriptIDs); err != nil {
 		return errors.New("CSV snapshot validation failed; check temporary storage and ensure each record fits snapshot limits")
 	}
 	if err := tx.Commit(); err != nil {

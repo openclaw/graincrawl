@@ -4,12 +4,51 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/store"
 )
+
+func TestCSVValidationLooksUpArchiveRowsByIndex(t *testing.T) {
+	ctx := t.Context()
+	st := openTestStore(t, ctx, "plan.db")
+	defer st.Close()
+	tx, err := st.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP TABLE csv_validation_ids(kind TEXT, id TEXT, PRIMARY KEY(kind,id))"); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range csvValidationQueries {
+		rows, err := tx.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		indexed := false
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			t.Log(name, detail)
+			if strings.HasPrefix(detail, "SCAN ") && !strings.HasPrefix(detail, "SCAN i") {
+				t.Errorf("unexpected archive scan: %s", detail)
+			}
+			if strings.HasPrefix(detail, "SEARCH ") && !strings.HasPrefix(detail, "SEARCH i ") {
+				indexed = true
+			}
+		}
+		if err := rows.Err(); err != nil || !indexed {
+			t.Fatalf("%s: no indexed lookup: %v", name, err)
+		}
+	}
+}
 
 func TestValidateRowsUsesTransactionAndCleansTemporarySnapshot(t *testing.T) {
 	ctx := t.Context()
@@ -32,17 +71,19 @@ func TestValidateRowsUsesTransactionAndCleansTemporarySnapshot(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
-	selected := func(table string, row map[string]any) (bool, error) { return row["id"] == "selected", nil }
-	if err := ValidateRows(ctx, tx, map[string]int{"notes": 1}, selected); err != nil {
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP VIEW selected_notes AS SELECT * FROM main.notes WHERE id='selected'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 1}); err != nil {
 		t.Fatalf("valid selected row: %v", err)
 	}
-	if err := ValidateRows(ctx, tx, map[string]int{"notes": 2}, selected); err == nil {
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 2}); err == nil {
 		t.Fatal("accepted missing selected row")
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE notes SET snapshot_number = 9007199254740992 WHERE id = 'selected'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateRows(ctx, tx, map[string]int{"notes": 1}, selected); err == nil {
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 1}); err == nil {
 		t.Fatal("accepted value rejected by the snapshot encoder")
 	}
 	entries, err := os.ReadDir(tmp)

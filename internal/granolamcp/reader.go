@@ -201,6 +201,9 @@ func providerError(raw []byte) error {
 		if json.Unmarshal(raw, &e) != nil {
 			return nil
 		}
+		if e.Issue.Kind == "auth" || e.Issue.StatusCode == 401 || e.Issue.StatusCode == 403 {
+			return errors.New("Granola OAuth authorization rejected; run mcporter auth granola --config \"$GRANOLA_MCP_CONFIG\" with the dedicated configuration and retry")
+		}
 		if e.Issue.Kind == "offline" || (e.Issue.StatusCode >= 500 && e.Issue.StatusCode < 600) {
 			return ErrServiceUnavailable
 		}

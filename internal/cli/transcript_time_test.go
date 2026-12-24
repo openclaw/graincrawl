@@ -15,12 +15,12 @@ import (
 func TestCSVTranscriptUnknownTimeAcrossViews(t *testing.T) {
 	cfg := writeTestConfig(t)
 	csv := filepath.Join(t.TempDir(), "synthetic.csv")
-	if err := os.WriteFile(csv, []byte("Title,Summary,Transcript\nSynthetic,Summary,Imported dialogue\n"), 0o600); err != nil {
+	if err := os.WriteFile(csv, []byte("document_id,user_email,document_title,workspace_name,document_created,summary,notes,transcript\nsynthetic-id,owner@example.test,Synthetic,Example,2026-01-01,Summary,,Imported dialogue\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	app := App{Stdout: &out}
-	if err := app.Run(t.Context(), []string{"--config", cfg, "import-csv", "--namespace", "synthetic", "--title-column", "Title", "--summary-column", "Summary", "--transcript-column", "Transcript", csv}); err != nil {
+	if err := app.Run(t.Context(), []string{"--config", cfg, "import-csv", "--namespace", "synthetic", "--title-column", "document_title", "--summary-column", "summary", "--transcript-column", "transcript", csv}); err != nil {
 		t.Fatal(err)
 	}
 	rt, err := gruntime.Open(t.Context(), cfg)

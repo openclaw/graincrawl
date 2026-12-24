@@ -36,12 +36,8 @@ func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings [
 	}
 	defer tx.Rollback()
 	prefix := meetings[0].ID[:strings.LastIndex(meetings[0].ID, ":")+1]
-	var mixed bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM source_objects WHERE kind='mcp_meeting' AND instr(document_id,?) != 1)", prefix).Scan(&mixed); err != nil {
+	if err := store.CheckMCPAccount(ctx, tx, prefix); err != nil {
 		return result, err
-	}
-	if mixed {
-		return result, errors.New("Granola account changed; use a separate archive")
 	}
 	now := time.Now().UTC()
 	for _, m := range meetings {

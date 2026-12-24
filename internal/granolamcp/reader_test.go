@@ -283,7 +283,7 @@ esac
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 	failure := errors.New("synthetic transaction failure")
-	if err := Read(t.Context(), func([]Meeting) error { return failure }); !errors.Is(err, failure) {
+	if err := Read(t.Context(), nil, func([]Meeting) error { return failure }); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	scope := scopeID("synthetic@example.test")
@@ -291,7 +291,7 @@ esac
 		t.Fatalf("checkpoint lost: %v", err)
 	}
 	var got []Meeting
-	err := Read(t.Context(), func(rows []Meeting) error { got = rows; return nil })
+	err := Read(t.Context(), nil, func(rows []Meeting) error { got = rows; return nil })
 	if staged, err := loadProgress(scope); err != nil || len(staged) != 0 {
 		t.Fatalf("checkpoint retained: %v", err)
 	}
@@ -520,7 +520,7 @@ func TestFullyOmittedBatchShrinks(t *testing.T) {
 		}
 		rows, err := read(t.Context(), fake, time.Now())
 		if always {
-			if !errors.Is(err, ErrIncomplete) || calls != 2 {
+			if err == nil || !strings.Contains(err.Error(), "omitted") || calls != 2 {
 				t.Fatalf("expected single refusal: %v %d", err, calls)
 			}
 		} else if err != nil || len(rows) != 2 || calls != 3 {
@@ -589,7 +589,7 @@ func TestReadReportsActionableSetupAndQuota(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("GRANOLA_MCP_CONFIG", "")
-	if err := Read(t.Context(), func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "GRANOLA_MCP_CONFIG") {
+	if err := Read(t.Context(), nil, func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "GRANOLA_MCP_CONFIG") {
 		t.Fatalf("missing config guidance: %v", err)
 	}
 	config := filepath.Join(dir, "config.json")
@@ -597,14 +597,14 @@ func TestReadReportsActionableSetupAndQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GRANOLA_MCP_CONFIG", config)
-	if err := Read(t.Context(), func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "mcporter") {
+	if err := Read(t.Context(), nil, func([]Meeting) error { return nil }); err == nil || !strings.Contains(err.Error(), "mcporter") {
 		t.Fatalf("missing executable guidance: %v", err)
 	}
 	script := "#!/bin/sh\necho '{\"issue\":{\"statusCode\":429,\"message\":\"synthetic-private\"}}'\nexit 1\n"
 	if err := os.WriteFile(filepath.Join(dir, "mcporter"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	err := Read(t.Context(), func([]Meeting) error { return nil })
+	err := Read(t.Context(), nil, func([]Meeting) error { return nil })
 	if !errors.Is(err, ErrQuota) || strings.Contains(err.Error(), "synthetic-private") {
 		t.Fatalf("quota result: %v", err)
 	}
@@ -632,7 +632,7 @@ esac
 		t.Fatal(err)
 	}
 	committed := false
-	err := Read(t.Context(), func(rows []Meeting) error {
+	err := Read(t.Context(), nil, func(rows []Meeting) error {
 		committed = true
 		path, err := progressPath(scopeID("synthetic@example.test"), false)
 		if err != nil {

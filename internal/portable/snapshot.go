@@ -66,9 +66,14 @@ func ValidateRows(ctx context.Context, tx *sql.Tx, expected map[string]int, filt
 
 func Import(ctx context.Context, st *store.Store, opts Options) (Manifest, error) {
 	importOpts := cksnapshot.ImportOptions{
-		DB:          st.DB(),
-		RootDir:     opts.RootDir,
-		AfterImport: store.ReconcileTombstones,
+		DB:      st.DB(),
+		RootDir: opts.RootDir,
+		AfterImport: func(ctx context.Context, tx *sql.Tx) error {
+			if err := store.CheckMCPAccount(ctx, tx, ""); err != nil {
+				return err
+			}
+			return store.ReconcileTombstones(ctx, tx)
+		},
 	}
 	if opts.Replace {
 		importOpts.DeleteTables = Tables

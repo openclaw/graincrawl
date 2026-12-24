@@ -3,10 +3,30 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/openclaw/graincrawl/internal/model"
 )
+
+func CheckMCPAccount(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, expected string) error {
+	var first, last string
+	err := db.QueryRowContext(ctx, `
+		WITH accounts(prefix) AS (
+			SELECT substr(document_id, 1, 4 + instr(substr(document_id, 5), ':'))
+			FROM source_objects WHERE kind = 'mcp_meeting'
+		)
+		SELECT coalesce(min(prefix), ''), coalesce(max(prefix), '') FROM accounts`).Scan(&first, &last)
+	if err != nil {
+		return err
+	}
+	if first != last || (first != "" && expected != "" && first != expected) {
+		return errors.New("Granola account mismatch; sync or restore to a separate archive")
+	}
+	return nil
+}
 
 type SourceObject struct {
 	Source         model.Source `json:"source"`

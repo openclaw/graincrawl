@@ -22,7 +22,9 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 		}
 		result := Result{Source: model.SourceMCP}
 		started := time.Now().UTC()
-		err := granolamcp.Read(ctx, func(rows []granolamcp.Meeting) error {
+		err := granolamcp.Read(ctx, func(prefix string) error {
+			return store.CheckMCPAccount(ctx, st.DB(), prefix)
+		}, func(rows []granolamcp.Meeting) error {
 			var writeErr error
 			result, writeErr = syncMCP(ctx, st, started, rows)
 			return writeErr

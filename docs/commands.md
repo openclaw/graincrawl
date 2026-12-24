@@ -158,6 +158,8 @@ Install mcporter and Node on your PATH. The synthetic transport test used mcport
 {"imports":[],"mcpServers":{"granola":{"url":"https://mcp.granola.ai/mcp","auth":"oauth"}}}
 ```
 
+Use a separate archive for each Granola login. Sync checks the account before listing meetings. Snapshot imports roll back if the resulting archive would contain MCP notes from different accounts. If Granola omits a summary even when requested individually, check access in the active workspace or import an available CSV export.
+
 Authorize once in the browser, then run the sync separately.
 
 ```sh

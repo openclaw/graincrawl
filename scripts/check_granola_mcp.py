@@ -28,6 +28,8 @@ if tool == "granola.get_account_info":
     reply = dict(email="second@example.test" if mode == "other" else "synthetic@example.test")
 elif tool == "granola.search_meetings":
     assert "from_date" in args and "to_date" in args
+    if mode == "other":
+        Path(__file__).with_name("listed-other").touch()
     if mode == "partial":
         reply = dict(meetings=[], completion_status="incomplete")
     elif mode == "empty":
@@ -46,6 +48,9 @@ elif tool == "granola.get_meetings":
             print(json.dumps(dict(meetings=[dict(id=i, title="Synthetic", summary="Pending "+i) for i in ids])))
             sys.exit(0)
         sys.exit('{"issue":{"statusCode":429}}')
+    if mode == "omitted":
+        print(json.dumps(dict(meetings=[], omitted_meetings=ids)))
+        sys.exit(0)
     assert set(ids) == {"a", "b"}
     reply = dict(meetings=[dict(id=mid, title="Synthetic "+mid, meeting_at="2026-01-15T14:00:00Z",
                  summary="" if mode == "blank" else "Granolasynth "+mode+mid, private_notes="syntheticprivatemarker", url="https://invalid.test/signedmarker")
@@ -153,7 +158,7 @@ def check(root):
         assert result["notes"] == 2 and result["transcripts"] == 0
     assert recovery.exists() and stale.read_bytes() == saved
     print("Manual removal survived retry, 9 unlisted and 10 stale summaries preserved after successful sync")
-    for failure in ("other", "missing", "partial", "expired"):
+    for failure in ("missing", "partial", "expired"):
         mode.write_text(failure)
         run(*sync, fail=True)
     mode.write_text("second")
@@ -167,7 +172,23 @@ def check(root):
     run("import", root/"snapshot")
     env["GRANOLA_MCP_CONFIG"] = str(config)
     mode.write_text("other")
-    run(*sync, fail=True)
+    assert b"separate archive" in run(*sync, fail=True)
+    assert not (root/"listed-other").exists(), "wrong account reached listing"
+    mode.write_text("omitted")
+    assert b"omitted" in run(*sync, fail=True)
+    other = root / "other"
+    other.mkdir()
+    env.update(HOME=str(other), GRAINCRAWL_DB_PATH=str(other/"grain.db"))
+    run("init")
+    mode.write_text("other")
+    run(*sync)
+    assert b"separate archive" in run("import", root/"snapshot", fail=True)
+    assert run(*sync)["notes"] == 2
+    with sqlite3.connect((other/"grain.db").as_uri()+"?mode=ro", uri=True) as db:
+        assert db.execute("select count(*) from notes").fetchone() == (2,)
+        assert db.execute("select count(*) from source_objects where kind='csv_export'").fetchone() == (0,)
+    print("Account mismatch blocked before listing, mixed snapshot rolled back, original account synced again")
+    env.update(HOME=str(fresh), GRAINCRAWL_DB_PATH=str(fresh/"grain.db"))
     for directory in (home, fresh):
         with sqlite3.connect((directory/"grain.db").as_uri()+"?mode=ro", uri=True) as db:
             assert db.execute("select count(*) from notes").fetchone() == (3,)

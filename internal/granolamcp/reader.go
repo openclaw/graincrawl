@@ -40,7 +40,7 @@ func (w CommittedWarning) Unwrap() error { return w.error }
 
 type caller func(context.Context, string, any, any) error
 
-func Read(ctx context.Context, persist func([]Meeting) error) (result error) {
+func Read(ctx context.Context, checkAccount func(string) error, persist func([]Meeting) error) (result error) {
 	config := os.Getenv("GRANOLA_MCP_CONFIG")
 	if !filepath.IsAbs(config) {
 		return errors.New("set GRANOLA_MCP_CONFIG to the absolute path of the dedicated Granola MCP configuration")
@@ -80,7 +80,7 @@ func Read(ctx context.Context, persist func([]Meeting) error) (result error) {
 			result = errors.Join(result, errors.Join(warnings...))
 		}
 	}()
-	rows, err := collect(ctx, mcporter(temporary.Name()), time.Now().UTC(), progressOps{load, saveProgress, warn})
+	rows, err := collect(ctx, mcporter(temporary.Name()), time.Now().UTC(), progressOps{load: load, save: saveProgress, warn: warn, checkAccount: checkAccount})
 	if err != nil {
 		return err
 	}
@@ -290,9 +290,10 @@ type detail struct {
 }
 
 type progressOps struct {
-	load func(string) (map[string]Meeting, error)
-	save func(string, map[string]Meeting) error
-	warn func(error)
+	checkAccount func(string) error
+	load         func(string) (map[string]Meeting, error)
+	save         func(string, map[string]Meeting) error
+	warn         func(error)
 }
 
 func accountEmail(ctx context.Context, call caller) (string, error) {
@@ -330,6 +331,11 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	email, err := accountEmail(ctx, call)
 	if err != nil {
 		return nil, err
+	}
+	if p.checkAccount != nil {
+		if err := p.checkAccount("mcp:" + scopeID(email) + ":"); err != nil {
+			return nil, err
+		}
 	}
 	workspace := ""
 	started := false
@@ -520,7 +526,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		}
 		if len(d.Meetings) == 0 {
 			if count == 1 {
-				return nil, ErrIncomplete
+				return nil, errors.New("Granola omitted a meeting summary; check access in the selected workspace or import an available CSV export")
 			}
 			batchSize = count / 2
 			continue

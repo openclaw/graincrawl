@@ -135,6 +135,8 @@ Both shells complete `check-update` and suggest `private-api`, `desktop-cache`, 
 
 ## Granola CSV exports
 
+Before committing, the importer validates the new rows with CrawlKit's snapshot exporter. This writes a temporary, unencrypted snapshot in a private `graincrawl-snapshot-validation-*` directory under the OS temporary directory. Normal completion and errors remove it. A forced termination can leave it behind. Use a private temporary location with enough free space.
+
 Granola's [Basic plan](https://docs.granola.ai/help-center/managing-your-account/subscriptions-and-billing) offers a CSV through Settings > Profile > Generate CSV. Granola emails a download link. Exports cover owned notes with summaries from the selected workspaces, not all accessible shared notes. The public documentation does not specify column headers, so inspect your export's headers locally and pass the exact names. Do not share the CSV to obtain help.
 
 ```sh
@@ -171,7 +173,7 @@ A scan lists the rolling window and checks the account again before accepting re
 
 **Save any unlisted summary you need within seven days.** If a saved meeting disappears from a complete, nonempty listing, the reader moves its summary out of the active checkpoint before requesting more details. Look for `unlisted-*.json` in `~/Library/Caches/granola-mcp-progress` on macOS or `$XDG_CACHE_HOME/granola-mcp-progress` (normally `~/.cache/granola-mcp-progress`) on Linux. These plaintext files may be the only copy. They are outside the archive and snapshots. Copy anything you need to secure storage or remove the file manually. The next valid scan for the same account and workspace deletes verified recovery files at least seven days old, measured from file modification time. Without another scan they remain on disk.
 
-When the server marks a listing incomplete, the reader retries smaller time ranges. An empty scan, a persistently incomplete range or an unexpected schema stops the scan. A record with an explicitly empty summary counts as skipped.
+When the server marks a listing incomplete, the reader retries smaller time ranges. An empty scan, a persistently incomplete range or an unexpected schema stops the scan. Check the selected workspace if the listing is empty. Retry later on HTTP 503. A record with an explicitly empty summary counts as skipped. If recovery cleanup fails, the reader warns about the recovery files and still uses valid pending details.
 
 If a retry reports an invalid or inaccessible checkpoint, check permissions on the private cache directory and file. Move only the affected account's damaged checkpoint to a private location before restarting the scan. Preserve it until you verify the new archive. A fresh scan can miss pending summaries that have left the window. Reauthorizing alone cannot repair a damaged checkpoint.
 

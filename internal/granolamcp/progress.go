@@ -80,8 +80,11 @@ func loadProgress(scope string) (map[string]Meeting, error) {
 		return empty, err
 	}
 	rows, err := loadActive(path, scope)
-	if err != nil || expireUnlisted(filepath.Dir(path), scope) != nil {
+	if err != nil {
 		return nil, errProgress
+	}
+	if expireUnlisted(filepath.Dir(path), scope) != nil {
+		return rows, errRecoveryCleanup
 	}
 	return rows, nil
 }

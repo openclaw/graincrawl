@@ -20,6 +20,8 @@ tool = next(x for x in a if x.startswith("granola."))
 mode = Path(__file__).with_name("mode").read_text()
 if mode == "expired":
     sys.exit("syntheticfailuresecret")
+if mode == "outage":
+    sys.exit('{"issue":{"statusCode":503,"message":"syntheticfailuresecret"}}')
 if tool == "granola.get_account_info":
     reply = dict(email="second@example.test" if mode == "other" else "synthetic@example.test")
 elif tool == "granola.search_meetings":
@@ -28,6 +30,8 @@ elif tool == "granola.search_meetings":
         reply = dict(meetings=[], completion_status="incomplete")
     elif mode == "empty":
         reply = dict(meetings=[], completion_status="complete")
+    elif mode == "cached-only":
+        reply = dict(meetings=[dict(id=f"x{i:02d}") for i in range(1, 10)], completion_status="complete")
     elif mode in ("seed", "moved", "gone"):
         start = {"seed": 0, "moved": 1, "gone": 10}[mode]
         reply = dict(meetings=[dict(id=f"x{i:02d}") for i in range(start, 11)], completion_status="complete")
@@ -112,12 +116,39 @@ def check(root):
     assert b"quota" in run(*sync, fail=True)
     saved = checkpoint.read_bytes()
     mode.write_text("empty")
-    run(*sync, fail=True)
+    assert b"workspace" in run(*sync, fail=True)
+    mode.write_text("outage")
+    outage = run(*sync, fail=True)
+    assert b"retry later" in outage and b"OAuth" not in outage
     assert checkpoint.read_bytes() == saved and not list(cache.glob("unlisted-*.json"))
     mode.write_text("moved")
-    assert b"quota" in run(*sync, fail=True)
+    error = run(*sync, fail=True)
+    assert b"quota" in error and b"unlisted-" in error and b"seven days" in error
     recovery, = cache.glob("unlisted-*.json")
     assert len(json.loads(recovery.read_text())["Rows"]) == 1
+    if os.name == "posix" and os.geteuid() != 0:
+        isolated = root / "cleanup-denied"
+        isolated.mkdir()
+        env.update(HOME=str(isolated), GRAINCRAWL_DB_PATH=str(isolated / "grain.db"))
+        run("init")
+        denied = isolated / cache.relative_to(home)
+        denied.mkdir(mode=0o700, parents=True)
+        for item in (checkpoint, recovery):
+            target = denied / item.name
+            target.write_bytes(item.read_bytes())
+            target.chmod(0o600)
+        os.utime(denied / recovery.name, (1, 1))
+        mode.write_text("cached-only")
+        denied.chmod(0o500)
+        try:
+            committed = run(*sync)
+            assert committed["notes"] == 9 and "could not expire" in committed["message"]
+            assert "Pending" in json.dumps(run("search", "Pending"))
+        finally:
+            denied.chmod(0o700)
+        env.update(HOME=str(home), GRAINCRAWL_DB_PATH=str(home / "grain.db"))
+        mode.write_text("moved")
+        print("Recovery cleanup denied, 9 cached summaries committed and searchable without refetch")
     recovery.unlink()
     assert b"quota" in run(*sync, fail=True)
     assert not list(cache.glob("unlisted-*.json")), "retry recreated manually removed summary"

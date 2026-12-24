@@ -22,11 +22,16 @@ func TestMCPVersionsSkipEmptyAndKeepPriorTranscripts(t *testing.T) {
 	}
 	item := granolamcp.Meeting{ID: "mcp:synthetic", Title: "Synthetic", Summary: "Summary", Start: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	empty := granolamcp.Meeting{ID: "mcp:empty", Summary: "   "}
+	started := time.Now().UTC().Add(-time.Minute)
 	for i := 0; i < 2; i++ {
-		result, err := syncMCP(t.Context(), st, []granolamcp.Meeting{item, empty})
+		result, err := syncMCP(t.Context(), st, started, []granolamcp.Meeting{item, empty})
 		if err != nil || result.Notes != 1 || result.Transcripts != 0 || !strings.Contains(result.Message, "1 empty summaries skipped") {
 			t.Fatalf("result %+v err %v", result, err)
 		}
+	}
+	runs, err := st.ListSyncRuns(t.Context(), 1)
+	if err != nil || len(runs) != 1 || !runs[0].StartedAt.Equal(started) {
+		t.Fatalf("sync start not preserved: %v %v", runs, err)
 	}
 	var count int
 	if err := st.DB().QueryRowContext(t.Context(), "SELECT count(*) FROM source_objects").Scan(&count); err != nil || count != 1 {
@@ -36,7 +41,7 @@ func TestMCPVersionsSkipEmptyAndKeepPriorTranscripts(t *testing.T) {
 	corrected.Title = ""
 	corrected.Start = item.Start.Add(-time.Hour)
 	corrected.Summary = "new summary"
-	if _, err := syncMCP(t.Context(), st, []granolamcp.Meeting{corrected}); err != nil {
+	if _, err := syncMCP(t.Context(), st, time.Now(), []granolamcp.Meeting{corrected}); err != nil {
 		t.Fatal(err)
 	}
 	current, ok, err := st.GetNote(t.Context(), item.ID)
@@ -50,7 +55,7 @@ func TestMCPVersionsSkipEmptyAndKeepPriorTranscripts(t *testing.T) {
 	if err != nil || len(chunks) != 1 || chunks[0].Text != "retained speech" {
 		t.Fatalf("transcript lost: %+v %v", chunks, err)
 	}
-	if _, err := syncMCP(t.Context(), st, []granolamcp.Meeting{empty}); err == nil {
+	if _, err := syncMCP(t.Context(), st, time.Now(), []granolamcp.Meeting{empty}); err == nil {
 		t.Fatal("empty scan succeeded")
 	}
 }
@@ -63,7 +68,7 @@ func TestMCPRollsBackOnFailure(t *testing.T) {
 	if _, err := st.DB().ExecContext(t.Context(), `CREATE TRIGGER stop_mcp BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'synthetic'); END`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = syncMCP(t.Context(), st, []granolamcp.Meeting{{ID: "mcp:synthetic", Summary: "text"}})
+	_, err = syncMCP(t.Context(), st, time.Now(), []granolamcp.Meeting{{ID: "mcp:synthetic", Summary: "text"}})
 	if err == nil {
 		t.Fatal("expected failure")
 	}

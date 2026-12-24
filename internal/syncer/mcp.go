@@ -14,7 +14,7 @@ import (
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
-func syncMCP(ctx context.Context, st *store.Store, meetings []granolamcp.Meeting) (Result, error) {
+func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings []granolamcp.Meeting) (Result, error) {
 	result := Result{Source: model.SourceMCP}
 	seen := make(map[string]bool, len(meetings))
 	skipped := 0
@@ -71,5 +71,5 @@ func syncMCP(ctx context.Context, st *store.Store, meetings []granolamcp.Meeting
 		return result, err
 	}
 	result.Message = fmt.Sprintf("30-day MCP summary scope; %d empty summaries skipped; transcripts unavailable; historical completeness unknown", skipped)
-	return completeSync(ctx, st, now, result)
+	return completeSync(ctx, st, started, result)
 }

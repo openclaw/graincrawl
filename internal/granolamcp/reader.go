@@ -24,14 +24,23 @@ type Meeting struct {
 var ErrIncomplete = errors.New("granola MCP returned an incomplete or unsupported response")
 
 var ErrUnavailable = errors.New("granola MCP unavailable; check configuration and OAuth authorization")
+var ErrServiceUnavailable = errors.New("granola MCP service unavailable; retry later")
+var ErrEmpty = errors.New("granola MCP returned no meetings; check the selected workspace or try again after a meeting")
 
 var ErrQuota = errors.New("granola MCP detail quota reached; retry after the hourly limit resets")
 
 var ErrCleanup = errors.New("sync committed, but the MCP checkpoint could not be removed; check user cache permissions and remove the stale checkpoint")
 
+var errRecoveryCleanup = errors.New("could not expire Granola recovery files; check permissions on granola-mcp-progress/unlisted-*.json in the user cache")
+var errRecovered = errors.New("unlisted summaries saved outside snapshots in granola-mcp-progress/unlisted-*.json in the user cache; save any needed copy before automatic cleanup after seven days")
+
+type CommittedWarning struct{ error }
+
+func (w CommittedWarning) Unwrap() error { return w.error }
+
 type caller func(context.Context, string, any, any) error
 
-func Read(ctx context.Context, persist func([]Meeting) error) error {
+func Read(ctx context.Context, persist func([]Meeting) error) (result error) {
 	config := os.Getenv("GRANOLA_MCP_CONFIG")
 	if !filepath.IsAbs(config) {
 		return errors.New("set GRANOLA_MCP_CONFIG to the absolute path of the dedicated Granola MCP configuration")
@@ -59,7 +68,19 @@ func Read(ctx context.Context, persist func([]Meeting) error) error {
 		scope = key
 		return loadProgress(key)
 	}
-	rows, err := collect(ctx, mcporter(temporary.Name()), time.Now().UTC(), progressOps{load, saveProgress})
+	var warnings []error
+	warn := func(err error) { warnings = append(warnings, err) }
+	defer func() {
+		if len(warnings) == 0 {
+			return
+		}
+		if result == nil {
+			result = CommittedWarning{errors.Join(warnings...)}
+		} else {
+			result = errors.Join(result, errors.Join(warnings...))
+		}
+	}()
+	rows, err := collect(ctx, mcporter(temporary.Name()), time.Now().UTC(), progressOps{load, saveProgress, warn})
 	if err != nil {
 		return err
 	}
@@ -75,7 +96,7 @@ func Read(ctx context.Context, persist func([]Meeting) error) error {
 		if archiveErr != nil {
 			return archiveErr
 		}
-		return ErrCleanup
+		warn(ErrCleanup)
 	}
 	return archiveErr
 }
@@ -137,10 +158,10 @@ func mcporter(config string) caller {
 		cmd.Stdout = &stdout
 		cmd.WaitDelay = 2 * time.Second
 		if err := cmd.Run(); err != nil || stdout.exceeded {
-			if e := quotaError(stderr.data.Bytes()); e != nil {
+			if e := providerError(stderr.data.Bytes()); e != nil {
 				return e
 			}
-			if e := quotaError(stdout.data.Bytes()); e != nil {
+			if e := providerError(stdout.data.Bytes()); e != nil {
 				return e
 			}
 			return ErrUnavailable
@@ -163,7 +184,7 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return b.data.Write(p)
 }
 
-func quotaError(raw []byte) error {
+func providerError(raw []byte) error {
 	for range 2 {
 		var e struct {
 			Code  string          `json:"code"`
@@ -177,6 +198,9 @@ func quotaError(raw []byte) error {
 		}
 		if json.Unmarshal(raw, &e) != nil {
 			return nil
+		}
+		if e.Issue.StatusCode == 503 {
+			return ErrServiceUnavailable
 		}
 		if e.Code == "rate_limit" || e.Type == "rate_limit" || string(e.Error) == `"rate_limit"` || e.Issue.StatusCode == 429 {
 			if e.After == 0 {
@@ -214,7 +238,7 @@ func decode(raw []byte, out any) error {
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return ErrIncomplete
 	}
-	if e := quotaError(raw); e != nil {
+	if e := providerError(raw); e != nil {
 		return e
 	}
 	if len(envelope.Structured) > 0 && string(envelope.Structured) != "null" {
@@ -225,7 +249,7 @@ func decode(raw []byte, out any) error {
 		}
 		raw = []byte(envelope.Content[0].Text)
 	}
-	if e := quotaError(raw); e != nil {
+	if e := providerError(raw); e != nil {
 		return e
 	}
 	if envelope.IsError {
@@ -267,6 +291,7 @@ type detail struct {
 type progressOps struct {
 	load func(string) (map[string]Meeting, error)
 	save func(string, map[string]Meeting) error
+	warn func(error)
 }
 
 func accountEmail(ctx context.Context, call caller) (string, error) {
@@ -374,7 +399,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		return nil, err
 	}
 	if len(ids) == 0 {
-		return nil, ErrIncomplete
+		return nil, ErrEmpty
 	}
 	if err := sameAccount(ctx, call, email); err != nil {
 		return nil, err
@@ -384,7 +409,9 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		scope = scopeID(email + "\x00" + workspace)
 	}
 	cached, err := p.load(scope)
-	if err != nil {
+	if errors.Is(err, errRecoveryCleanup) && p.warn != nil {
+		p.warn(errRecoveryCleanup)
+	} else if err != nil {
 		return nil, errProgress
 	}
 	if cached == nil {
@@ -412,6 +439,9 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	if len(orphaned) > 0 {
 		if err := saveUnlisted(scope, orphaned); err != nil {
 			return nil, errProgressWrite
+		}
+		if p.warn != nil {
+			p.warn(errRecovered)
 		}
 		if err := p.save(scope, cached); err != nil {
 			return nil, errProgressWrite

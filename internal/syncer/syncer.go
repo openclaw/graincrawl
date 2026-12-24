@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/openclaw/graincrawl/internal/config"
 	"github.com/openclaw/graincrawl/internal/encryptedjson"
@@ -20,9 +21,10 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 			return Result{}, errors.New("mcp requires a full scan without limit, skip or unlock flags")
 		}
 		result := Result{Source: model.SourceMCP}
+		started := time.Now().UTC()
 		err := granolamcp.Read(ctx, func(rows []granolamcp.Meeting) error {
 			var writeErr error
-			result, writeErr = syncMCP(ctx, st, rows)
+			result, writeErr = syncMCP(ctx, st, started, rows)
 			return writeErr
 		})
 		return mcpReadResult(result, err)
@@ -119,8 +121,8 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 }
 
 func mcpReadResult(result Result, err error) (Result, error) {
-	if errors.Is(err, granolamcp.ErrCleanup) {
-		result.Message += "; " + granolamcp.ErrCleanup.Error()
+	if _, ok := err.(granolamcp.CommittedWarning); ok || err == granolamcp.ErrCleanup {
+		result.Message += "; " + err.Error()
 		return result, nil
 	}
 	return result, err

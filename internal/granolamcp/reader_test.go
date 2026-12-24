@@ -230,6 +230,37 @@ func TestRejectsIncompleteListings(t *testing.T) {
 	}
 }
 
+func TestEmptyListingGuidance(t *testing.T) {
+	base := stub(t, "ok")
+	fake := func(ctx context.Context, tool string, args, out any) error {
+		if tool == "search_meetings" {
+			return decode([]byte(`{"meetings":[],"completion_status":"complete"}`), out)
+		}
+		return base(ctx, tool, args, out)
+	}
+	_, err := read(t.Context(), fake, time.Now())
+	if !errors.Is(err, ErrEmpty) || !strings.Contains(err.Error(), "workspace") || !strings.Contains(err.Error(), "meeting") {
+		t.Fatalf("empty listing: %v", err)
+	}
+}
+
+func TestServiceUnavailableGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want error
+	}{
+		{`{"issue":{"statusCode":503,"message":"synthetic-private"}}`, ErrServiceUnavailable},
+		{`{"error":{"issue":{"statusCode":503}}}`, ErrServiceUnavailable},
+		{`{"issue":{"statusCode":429}}`, ErrQuota},
+	} {
+		var out map[string]any
+		err := decode([]byte(tc.raw), &out)
+		if !errors.Is(err, tc.want) || strings.Contains(err.Error(), "synthetic-private") {
+			t.Fatalf("error: %v", err)
+		}
+	}
+}
+
 func TestReadEndToEndSyntheticCommand(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "mcporter.json")
@@ -290,7 +321,7 @@ func TestDetailQuotaResumesWithoutRefetching(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
-	p := progressOps{loadProgress, saveProgress}
+	p := progressOps{load: loadProgress, save: saveProgress}
 	detailCalls := 0
 	searchCalls := 0
 	fake := func(ctx context.Context, tool string, args, out any) error {
@@ -377,7 +408,7 @@ func TestDetailFailureKeepsCompletedBatch(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
-	p := progressOps{loadProgress, saveProgress}
+	p := progressOps{load: loadProgress, save: saveProgress}
 	calls := 0
 	fail := true
 	fake := func(ctx context.Context, tool string, args, out any) error {
@@ -422,7 +453,7 @@ func TestDetailFailureKeepsCompletedBatch(t *testing.T) {
 }
 
 func read(ctx context.Context, call caller, now time.Time) ([]Meeting, error) {
-	p := progressOps{func(string) (map[string]Meeting, error) { return map[string]Meeting{}, nil }, func(string, map[string]Meeting) error { return nil }}
+	p := progressOps{load: func(string) (map[string]Meeting, error) { return map[string]Meeting{}, nil }, save: func(string, map[string]Meeting) error { return nil }}
 	return collect(ctx, call, now, p)
 }
 
@@ -498,6 +529,32 @@ func TestFullyOmittedBatchShrinks(t *testing.T) {
 	}
 }
 
+func TestRecoveryCleanupFailureKeepsCachedDetails(t *testing.T) {
+	base := stub(t, "ok")
+	call := func(ctx context.Context, tool string, args, out any) error {
+		if tool == "get_meetings" {
+			t.Fatal("refetched a completed batch")
+		}
+		return base(ctx, tool, args, out)
+	}
+	var warning error
+	p := progressOps{
+		load: func(string) (map[string]Meeting, error) {
+			rows := make(map[string]Meeting)
+			for _, name := range []string{"a", "b"} {
+				id := meetingID("synthetic@example.test", name)
+				rows[id] = Meeting{ID: id, Summary: "cached"}
+			}
+			return rows, errRecoveryCleanup
+		},
+		warn: func(err error) { warning = err },
+	}
+	rows, err := collect(t.Context(), call, time.Now(), p)
+	if err != nil || len(rows) != 2 || !errors.Is(warning, errRecoveryCleanup) {
+		t.Fatalf("cached rows=%d warning=%v err=%v", len(rows), warning, err)
+	}
+}
+
 func TestUnlistedProgressIsPreservedOutsideArchive(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -508,7 +565,7 @@ func TestUnlistedProgressIsPreservedOutsideArchive(t *testing.T) {
 	if err := saveProgress(scope, map[string]Meeting{id: {ID: id, Summary: "aged out"}}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := collect(t.Context(), stub(t, "ok"), time.Now(), progressOps{loadProgress, saveProgress})
+	rows, err := collect(t.Context(), stub(t, "ok"), time.Now(), progressOps{load: loadProgress, save: saveProgress})
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows=%v err=%v", rows, err)
 	}
@@ -623,7 +680,7 @@ func TestCorruptCheckpointReportsRecoveryWithoutFetchingDetails(t *testing.T) {
 				}
 				return base(ctx, tool, args, out)
 			}
-			rows, err := collect(t.Context(), call, time.Now(), progressOps{loadProgress, saveProgress})
+			rows, err := collect(t.Context(), call, time.Now(), progressOps{load: loadProgress, save: saveProgress})
 			if err == nil || !strings.Contains(err.Error(), "checkpoint") || !strings.Contains(err.Error(), "granola-mcp-progress") || strings.Contains(err.Error(), "OAuth") || strings.Contains(err.Error(), "synthetic-private-marker") {
 				t.Fatalf("expected sanitized checkpoint recovery, got %v", err)
 			}

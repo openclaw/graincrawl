@@ -121,7 +121,7 @@ func noteDetail(ctx context.Context, rt gruntime.Runtime, note model.Note) (stri
 	if len(chunks) > 0 {
 		writeHeading(&b, "Conversation")
 		for _, chunk := range chunks {
-			fmt.Fprintf(&b, "- `%s` %s\n", chunk.StartTimestamp.Format("15:04:05"), strings.TrimSpace(chunk.Text))
+			fmt.Fprintf(&b, "- `%s` %s\n", timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05"), strings.TrimSpace(chunk.Text))
 		}
 		b.WriteString("\n")
 	}

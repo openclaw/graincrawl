@@ -100,7 +100,7 @@ func renderNote(ctx context.Context, st *store.Store, note model.Note) (string, 
 	if len(chunks) > 0 {
 		b.WriteString("## Transcript\n\n")
 		for _, chunk := range chunks {
-			fmt.Fprintf(&b, "- `%s` %s\n", chunk.StartTimestamp.Format("15:04:05"), chunk.Text)
+			fmt.Fprintf(&b, "- `%s` %s\n", timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05"), chunk.Text)
 		}
 		b.WriteString("\n")
 	}

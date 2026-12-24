@@ -71,7 +71,7 @@ func (a App) runTranscripts(ctx context.Context, w io.Writer, flags GlobalFlags,
 		return output.WriteEnvelope(w, map[string]any{"document_id": args[1], "chunks": chunks})
 	}
 	for _, chunk := range chunks {
-		fmt.Fprintf(w, "[%s] %s\n", chunk.StartTimestamp.Format("15:04:05"), output.EscapeText(chunk.Text))
+		fmt.Fprintf(w, "[%s] %s\n", timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05"), output.EscapeText(chunk.Text))
 	}
 	return nil
 }

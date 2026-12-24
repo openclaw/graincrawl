@@ -34,6 +34,8 @@ elif tool == "granola.search_meetings":
         reply = dict(meetings=[], completion_status="incomplete")
     elif mode == "empty":
         reply = dict(meetings=[], completion_status="complete")
+    elif mode in ("newer", "resume"):
+        reply = dict(meetings=[dict(id=f"x{i:02d}") for i in range(10)], completion_status="complete")
     elif mode in ("seed", "moved", "gone"):
         start = {"seed": 0, "moved": 1, "gone": 10}[mode]
         reply = dict(meetings=[dict(id=f"x{i:02d}") for i in range(start, 11)], completion_status="complete")
@@ -48,6 +50,11 @@ elif tool == "granola.get_meetings":
             print(json.dumps(dict(meetings=[dict(id=i, title="Synthetic", summary="Pending "+i) for i in ids])))
             sys.exit(0)
         sys.exit('{"issue":{"statusCode":429}}')
+    if mode == "newer":
+        print(json.dumps(dict(meetings=[dict(id=i, title="Synthetic", summary="Newer "+i) for i in ids])))
+        sys.exit(0)
+    if mode == "resume":
+        raise ValueError("completed batch fetched again")
     if mode == "omitted":
         print(json.dumps(dict(meetings=[], omitted_meetings=ids)))
         sys.exit(0)
@@ -202,6 +209,23 @@ def check(root):
     assert "Archivehistorymarker" in json.dumps(run("search", "Archivehistorymarker"))
     assert "Granolasynth" in json.dumps(run("search", "Granolasynth"))
     print("Oversized CSV rejected, original CSV restored, SHA-256", hashlib.sha256(original).hexdigest())
+    for scenario in ("seed", "newer"):
+        directory = root / scenario
+        directory.mkdir()
+        env.update(HOME=str(directory), GRAINCRAWL_DB_PATH=str(directory/"grain.db"))
+        run("init")
+        mode.write_text(scenario)
+        if scenario == "seed":
+            assert b"quota" in run(*sync, fail=True)
+        else:
+            run(*sync)
+            run("snapshot", "create", "--out", root/"newer-snapshot")
+    env.update(HOME=str(root/"seed"), GRAINCRAWL_DB_PATH=str(root/"seed"/"grain.db"))
+    run("import", root/"newer-snapshot")
+    mode.write_text("resume")
+    run(*sync)
+    assert len(run("search", "Newer")["notes"] or []) == 10, "older batch replaced newer summaries"
+    print("All 10 newer summaries survived checkpoint resume without another detail request")
     print("MCP revisions, CSV history, retry, privacy and offline restore passed")
 
 

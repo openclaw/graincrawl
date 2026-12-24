@@ -47,6 +47,11 @@ func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings [
 		if strings.TrimSpace(m.Summary) == "" {
 			continue
 		}
+		observed := now
+		if m.FetchedAt != nil {
+			observed = *m.FetchedAt
+			m.FetchedAt = nil
+		}
 		payload, err := json.Marshal(m)
 		if err != nil {
 			return result, err
@@ -57,7 +62,7 @@ func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings [
 			return result, err
 		}
 		title := m.Title
-		n := model.Note{ID: m.ID, Title: &title, Type: "meeting", CreatedAt: m.Start, UpdatedAt: now, LastSeenAt: now, Source: model.SourceMCP, PayloadHash: revision, SummaryText: &m.Summary}
+		n := model.Note{ID: m.ID, Title: &title, Type: "meeting", CreatedAt: m.Start, UpdatedAt: observed, LastSeenAt: observed, Source: model.SourceMCP, PayloadHash: revision, SummaryText: &m.Summary}
 		if err := store.UpsertNoteTx(ctx, tx, n); err != nil {
 			return result, err
 		}

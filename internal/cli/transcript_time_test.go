@@ -34,7 +34,11 @@ func TestCSVTranscriptUnknownTimeAcrossViews(t *testing.T) {
 	if err := rt.Store.UpsertTranscriptChunk(t.Context(), model.TranscriptChunk{ID: "midnight", DocumentID: notes[0].ID, StartTimestamp: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), Text: "Real midnight"}); err != nil {
 		t.Fatal(err)
 	}
-	detail, err := noteDetail(t.Context(), rt, notes[0])
+	row, err := noteRow(t.Context(), rt, notes[0], true)
+	if err != nil || row.Text != row.Detail || !strings.Contains(row.Text, "`00:00:00` Imported dialogue") {
+		t.Fatalf("TUI JSON conversation timestamps changed: %v", err)
+	}
+	detail, err := noteDetail(t.Context(), rt, notes[0], false)
 	if err != nil {
 		t.Fatal(err)
 	}

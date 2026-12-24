@@ -60,7 +60,7 @@ func noteRow(ctx context.Context, rt gruntime.Runtime, note model.Note, json boo
 	if title == "" {
 		title = note.ID
 	}
-	detail, err := noteDetail(ctx, rt, note)
+	detail, err := noteDetail(ctx, rt, note, json)
 	if err != nil {
 		return cktui.Row{}, err
 	}
@@ -95,7 +95,7 @@ func noteRow(ctx context.Context, rt gruntime.Runtime, note model.Note, json boo
 	}, nil
 }
 
-func noteDetail(ctx context.Context, rt gruntime.Runtime, note model.Note) (string, error) {
+func noteDetail(ctx context.Context, rt gruntime.Runtime, note model.Note, json bool) (string, error) {
 	var b strings.Builder
 	hasNoteText := writeSection(&b, "Notes", firstText(note.NotesMarkdown, note.NotesPlain))
 	writeSection(&b, "Summary", firstText(note.SummaryMarkdown, note.SummaryText))
@@ -121,7 +121,11 @@ func noteDetail(ctx context.Context, rt gruntime.Runtime, note model.Note) (stri
 	if len(chunks) > 0 {
 		writeHeading(&b, "Conversation")
 		for _, chunk := range chunks {
-			fmt.Fprintf(&b, "- `%s` %s\n", timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05"), strings.TrimSpace(chunk.Text))
+			stamp := chunk.StartTimestamp.Format("15:04:05")
+			if !json {
+				stamp = timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05")
+			}
+			fmt.Fprintf(&b, "- `%s` %s\n", stamp, strings.TrimSpace(chunk.Text))
 		}
 		b.WriteString("\n")
 	}

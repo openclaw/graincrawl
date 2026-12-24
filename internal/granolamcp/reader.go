@@ -19,6 +19,7 @@ import (
 type Meeting struct {
 	ID, Title, Summary string
 	Start              time.Time
+	FetchedAt          *time.Time `json:"FetchedAt,omitempty"`
 }
 
 var ErrIncomplete = errors.New("granola MCP returned an incomplete or unsupported response")
@@ -473,6 +474,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 		if err := call(ctx, "get_meetings", map[string]any{"meeting_ids": batch, "attachments": "none"}, &d); err != nil {
 			return nil, err
 		}
+		fetchedAt := time.Now().UTC()
 		requested := map[string]bool{}
 		for _, id := range batch {
 			requested[id] = true
@@ -500,7 +502,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 				}
 			}
 			key := meetingID(email, m.ID)
-			cached[key] = Meeting{ID: key, Title: m.Title, Summary: summary, Start: start}
+			cached[key] = Meeting{ID: key, Title: m.Title, Summary: summary, Start: start, FetchedAt: &fetchedAt}
 			observed[m.ID] = true
 		}
 		omitted := make([]string, 0, len(d.Omitted))
@@ -546,7 +548,11 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 	}
 	result := make([]Meeting, 0, len(sorted))
 	for _, id := range sorted {
-		result = append(result, cached[meetingID(email, id)])
+		meeting := cached[meetingID(email, id)]
+		if meeting.FetchedAt == nil {
+			meeting.FetchedAt = &time.Time{}
+		}
+		result = append(result, meeting)
 	}
 	return result, nil
 }

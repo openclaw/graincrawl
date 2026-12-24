@@ -41,7 +41,7 @@ uses a pinned GoReleaser module version, so Go can fetch the tool when needed.
 ## Unified Release
 
 Official releases use `.github/workflows/release-unified.yml`, which calls the
-fleet release pipeline pinned to its compatible `@v1` contract. For a rehearsal, use a dated changelog version on protected `main`:
+fleet release pipeline pinned to a reviewed commit from the v1 release line. For a rehearsal, use a dated changelog version on protected `main`:
 
 ```bash
 gh workflow run release-unified.yml --repo openclaw/graincrawl --ref main -f version=X.Y.Z -f dry_run=true

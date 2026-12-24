@@ -103,15 +103,19 @@ func Read(ctx context.Context, checkAccount func(string) error, persist func([]M
 }
 
 func validateConfig(path string) error {
-	invalid := errors.New("granola MCP config must contain only the Granola HTTPS server and disable imports")
+	unreadable := errors.New("cannot read Granola MCP configuration; check that the file specified by GRANOLA_MCP_CONFIG exists and is readable")
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 {
-		return invalid
+	if err != nil {
+		return unreadable
+	}
+	if !info.Mode().IsRegular() || info.Size() > 65536 {
+		return errors.New("GRANOLA_MCP_CONFIG must point to a regular file of at most 64 KiB, not a symlink")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return invalid
+		return unreadable
 	}
+	invalid := errors.New("granola MCP config must contain only the Granola HTTPS server and disable imports")
 	var cfg struct {
 		Imports []string                              `json:"imports"`
 		Servers map[string]map[string]json.RawMessage `json:"mcpServers"`

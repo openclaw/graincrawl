@@ -112,6 +112,17 @@ def check(root):
     run(*csv_args, large, fail=True)
     sync = ("sync", "--source", "mcp")
     run(*sync, fail=True)
+    bad_config = root / "syntheticfailuresecret.json"
+    env["GRANOLA_MCP_CONFIG"] = str(bad_config)
+    assert b"exists and is readable" in run(*sync, fail=True)
+    bad_config.write_text("syntheticfailuresecret")
+    assert b"disable imports" in run(*sync, fail=True)
+    if os.name == "posix" and os.geteuid() != 0:
+        bad_config.chmod(0)
+        try:
+            assert b"exists and is readable" in run(*sync, fail=True)
+        finally:
+            bad_config.chmod(0o600)
     env["GRANOLA_MCP_CONFIG"] = str(config)
     mode = root / "mode"
     mode.write_text("first")

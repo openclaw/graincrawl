@@ -157,7 +157,8 @@ func mcporter(config string) caller {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "mcporter", "call", "granola."+tool, "--config", config, "--no-oauth", "--timeout", "40000", "--output", "json", "--args", string(payload))
+		cmd := exec.CommandContext(ctx, "mcporter", "call", "granola."+tool, "--config", config, "--no-oauth", "--timeout", "40000", "--output", "json", "--args", "-")
+		cmd.Stdin = bytes.NewReader(payload)
 		var stdout, stderr limitedBuffer
 		cmd.Stderr = &stderr
 		cmd.Stdout = &stdout
@@ -531,7 +532,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 			omitted = append(omitted, id)
 		}
 		if len(observed) != len(requested) {
-			return nil, ErrIncomplete
+			return nil, fmt.Errorf("%w: requested meeting details are missing; check access in the selected workspace and retry or import an available CSV export", ErrIncomplete)
 		}
 		if len(d.Meetings) == 0 {
 			if count == 1 {

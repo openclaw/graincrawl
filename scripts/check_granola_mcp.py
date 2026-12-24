@@ -15,7 +15,9 @@ a = sys.argv[1:]
 assert "--no-oauth" in a
 config = json.loads(Path(a[a.index("--config")+1]).read_text())
 assert config["imports"] == [] and config["mcpServers"]["granola"]["url"] == "https://mcp.granola.ai/mcp"
-args = json.loads(a[a.index("--args")+1])
+assert a[a.index("--args")+1] == "-"
+assert not any("meeting_ids" in field or "cursor" in field for field in a)
+args = json.load(sys.stdin)
 tool = next(x for x in a if x.startswith("granola."))
 mode = Path(__file__).with_name("mode").read_text()
 if mode == "expired":
@@ -178,9 +180,11 @@ def check(root):
     print("Manual removal survived retry, 9 unlisted and 10 stale summaries preserved after successful sync")
     mode.write_text("expired")
     assert b"mcporter auth granola" in run(*sync, fail=True)
-    for failure in ("missing", "partial"):
-        mode.write_text(failure)
-        run(*sync, fail=True)
+    mode.write_text("missing")
+    missing = run(*sync, fail=True)
+    assert b"missing" in missing and b"CSV" in missing
+    mode.write_text("partial")
+    run(*sync, fail=True)
     mode.write_text("second")
     run(*sync)
     run("snapshot", "create", "--out", root/"snapshot")

@@ -209,6 +209,30 @@ def check(root):
     assert "Archivehistorymarker" in json.dumps(run("search", "Archivehistorymarker"))
     assert "Granolasynth" in json.dumps(run("search", "Granolasynth"))
     print("Oversized CSV rejected, original CSV restored, SHA-256", hashlib.sha256(original).hexdigest())
+    atomic = root / "atomic"
+    atomic.mkdir()
+    env.update(HOME=str(atomic), GRAINCRAWL_DB_PATH=str(atomic/"grain.db"))
+    run("init")
+    mode.write_text("expired")
+    run(*sync, fail=True)
+    with sqlite3.connect(atomic/"grain.db") as db:
+        db.execute("CREATE TRIGGER stop_run BEFORE INSERT ON sync_runs BEGIN SELECT RAISE(ABORT, 'synthetic'); END")
+    mode.write_text("newer")
+    assert b"record completed sync" in run(*sync, fail=True)
+    pending = atomic / checkpoint.relative_to(home)
+    assert pending.exists()
+    with sqlite3.connect(atomic/"grain.db") as db:
+        for table in ("notes", "source_objects", "sync_runs"):
+            assert db.execute("select count(*) from " + table).fetchone() == (0,), table
+        db.execute("DROP TRIGGER stop_run")
+    mode.write_text("resume")
+    assert run(*sync)["notes"] == 10 and not pending.exists()
+    with sqlite3.connect(atomic/"grain.db") as db:
+        assert db.execute("select notes from sync_runs").fetchall() == [(10,)]
+    mode.write_text("partial")
+    incomplete = run(*sync, fail=True)
+    assert b"nothing" in incomplete and b"CSV" in incomplete
+    print("Rejected sync run left no notes or revisions, retry committed 10 summaries and one run")
     for scenario in ("seed", "newer"):
         directory = root / scenario
         directory.mkdir()

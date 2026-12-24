@@ -68,9 +68,9 @@ func syncMCP(ctx context.Context, st *store.Store, started time.Time, meetings [
 		}
 		result.Notes++
 	}
-	if err := tx.Commit(); err != nil {
-		return result, err
-	}
 	result.Message = fmt.Sprintf("30-day MCP summary scope; %d empty summaries skipped; transcripts unavailable; historical completeness unknown", skipped)
-	return completeSync(ctx, st, started, result)
+	if _, err := store.InsertSyncRun(ctx, tx, completedRun(started, result)); err != nil {
+		return result, fmt.Errorf("record completed sync: %w", err)
+	}
+	return result, tx.Commit()
 }

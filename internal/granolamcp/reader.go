@@ -363,7 +363,7 @@ func collect(ctx context.Context, call caller, now time.Time, p progressOps) ([]
 			}
 			if page.Status == "incomplete" {
 				if to.Sub(from) <= 24*time.Hour {
-					return ErrIncomplete
+					return fmt.Errorf("%w: Granola could not finish listing meetings even in a one-day window; nothing from this scan was committed; retry later or import an available CSV export", ErrIncomplete)
 				}
 				mid := from.Add(to.Sub(from) / 2).Truncate(time.Second)
 				if err := scan(from, mid); err != nil {

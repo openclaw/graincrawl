@@ -4,16 +4,33 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/openclaw/graincrawl/internal/config"
 	"github.com/openclaw/graincrawl/internal/encryptedjson"
 	"github.com/openclaw/graincrawl/internal/granola"
+	"github.com/openclaw/graincrawl/internal/granolamcp"
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/security"
 	"github.com/openclaw/graincrawl/internal/store"
 )
 
 func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) (Result, error) {
+	if opts.Source == model.SourceMCP {
+		if opts.Limit != 0 || opts.SkipTranscripts || opts.SkipPanels || opts.UnlockSurface != "" {
+			return Result{}, errors.New("mcp requires a full scan without limit, skip or unlock flags")
+		}
+		result := Result{Source: model.SourceMCP}
+		started := time.Now().UTC()
+		err := granolamcp.Read(ctx, func(prefix string) error {
+			return store.CheckMCPAccount(ctx, st.DB(), prefix)
+		}, func(rows []granolamcp.Meeting) error {
+			var writeErr error
+			result, writeErr = syncMCP(ctx, st, started, rows)
+			return writeErr
+		})
+		return mcpReadResult(result, err)
+	}
 	sourceExplicit := opts.Source != ""
 	if opts.Source == "" {
 		opts.Source = model.Source(cfg.Granola.PreferredSource)
@@ -103,6 +120,14 @@ func Run(ctx context.Context, cfg config.Config, st *store.Store, opts Options) 
 		return runDesktopCache(ctx, cfg, st, opts, decrypt)
 	}
 	return Result{}, fmt.Errorf("source %q is disabled or unsupported in this build", opts.Source)
+}
+
+func mcpReadResult(result Result, err error) (Result, error) {
+	if _, ok := err.(granolamcp.CommittedWarning); ok || err == granolamcp.ErrCleanup {
+		result.Message += "; " + err.Error()
+		return result, nil
+	}
+	return result, err
 }
 
 func runDesktopCache(ctx context.Context, cfg config.Config, st *store.Store, opts Options, decrypt encryptedjson.DecryptFunc) (Result, error) {

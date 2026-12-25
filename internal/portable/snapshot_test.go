@@ -2,13 +2,95 @@ package portable
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/store"
 )
+
+func TestCSVValidationLooksUpArchiveRowsByIndex(t *testing.T) {
+	ctx := t.Context()
+	st := openTestStore(t, ctx, "plan.db")
+	defer st.Close()
+	tx, err := st.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP TABLE csv_validation_ids(kind TEXT, id TEXT, PRIMARY KEY(kind,id))"); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range csvValidationQueries {
+		rows, err := tx.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		indexed := false
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			t.Log(name, detail)
+			if strings.HasPrefix(detail, "SCAN ") && !strings.HasPrefix(detail, "SCAN i") {
+				t.Errorf("unexpected archive scan: %s", detail)
+			}
+			if strings.HasPrefix(detail, "SEARCH ") && !strings.HasPrefix(detail, "SEARCH i ") {
+				indexed = true
+			}
+		}
+		if err := rows.Err(); err != nil || !indexed {
+			t.Fatalf("%s: no indexed lookup: %v", name, err)
+		}
+	}
+}
+
+func TestValidateRowsUsesTransactionAndCleansTemporarySnapshot(t *testing.T) {
+	ctx := t.Context()
+	st := openTestStore(t, ctx, "validation.db")
+	defer st.Close()
+	if _, err := st.DB().ExecContext(ctx, `ALTER TABLE notes ADD COLUMN snapshot_number INTEGER`); err != nil {
+		t.Fatal(err)
+	}
+	upsertTestNote(t, ctx, st, "other", "Other", time.Now())
+	if _, err := st.DB().ExecContext(ctx, `UPDATE notes SET snapshot_number = 9007199254740992 WHERE id = 'other'`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := st.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO notes(id, type, created_at, updated_at, source, last_seen_at) VALUES ('selected', 'meeting', '', '', 'csv-export', '')`); err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP VIEW selected_notes AS SELECT * FROM main.notes WHERE id='selected'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 1}); err != nil {
+		t.Fatalf("valid selected row: %v", err)
+	}
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 2}); err == nil {
+		t.Fatal("accepted missing selected row")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE notes SET snapshot_number = 9007199254740992 WHERE id = 'selected'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateRows(ctx, tx, map[string]int{"selected_notes": 1}); err == nil {
+		t.Fatal("accepted value rejected by the snapshot encoder")
+	}
+	entries, err := os.ReadDir(tmp)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("temporary snapshot left behind: %v, %v", entries, err)
+	}
+}
 
 func TestImportMergesByDefaultAndReplaceIsExplicit(t *testing.T) {
 	ctx := context.Background()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openclaw/graincrawl/internal/output"
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
+	"github.com/openclaw/graincrawl/internal/timeutil"
 )
 
 func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, opts commandOptions) error {
@@ -28,7 +29,7 @@ func (a App) runSearch(ctx context.Context, w io.Writer, flags GlobalFlags, opts
 		return output.WriteEnvelope(w, map[string]any{"query": query, "notes": notes})
 	}
 	for _, note := range notes {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(note.ID), output.EscapeLine(stringValue(note.Title)), note.UpdatedAt.Format("2006-01-02"))
+		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(note.ID), output.EscapeLine(stringValue(note.Title)), timeutil.FormatOrUnknown(note.UpdatedAt, "2006-01-02"))
 	}
 	return nil
 }

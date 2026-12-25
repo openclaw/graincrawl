@@ -3,10 +3,33 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/openclaw/graincrawl/internal/model"
 )
+
+func CheckMCPAccount(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, expected string) error {
+	var first, last string
+	err := db.QueryRowContext(ctx, `
+		WITH accounts(prefix) AS (
+			SELECT substr(document_id, 1, 4 + instr(substr(document_id, 5), ':'))
+			FROM source_objects WHERE kind = 'mcp_meeting'
+			UNION ALL
+			SELECT substr(id, 1, 4 + instr(substr(id, 5), ':'))
+			FROM notes WHERE source = 'mcp'
+		)
+		SELECT coalesce(min(prefix), ''), coalesce(max(prefix), '') FROM accounts`).Scan(&first, &last)
+	if err != nil {
+		return err
+	}
+	if first != last || (first != "" && expected != "" && first != expected) {
+		return errors.New("Granola account mismatch; sync or restore to a separate archive")
+	}
+	return nil
+}
 
 type SourceObject struct {
 	Source         model.Source `json:"source"`
@@ -22,7 +45,15 @@ type SourceObject struct {
 }
 
 func (s *Store) UpsertSourceObject(ctx context.Context, obj SourceObject) error {
-	_, err := s.DB().ExecContext(ctx, `
+	return upsertSourceObject(ctx, s.DB(), obj)
+}
+
+func UpsertSourceObjectTx(ctx context.Context, tx *sql.Tx, obj SourceObject) error {
+	return upsertSourceObject(ctx, tx, obj)
+}
+
+func upsertSourceObject(ctx context.Context, db sqlExecer, obj SourceObject) error {
+	_, err := db.ExecContext(ctx, `
 INSERT INTO source_objects (source, kind, source_id, document_id, payload_json, payload_hash, observed_at, deleted_at, deletion_source, deletion_reason)
 VALUES (?, ?, ?, ?, ?, ?, ?,
   COALESCE(?, (SELECT deleted_at FROM notes WHERE id = ?)),

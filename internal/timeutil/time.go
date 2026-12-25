@@ -2,6 +2,13 @@ package timeutil
 
 import "time"
 
+func FormatOrUnknown(value time.Time, layout string) string {
+	if value.IsZero() {
+		return "unknown"
+	}
+	return value.Format(layout)
+}
+
 func Parse(value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, nil

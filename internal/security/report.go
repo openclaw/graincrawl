@@ -70,6 +70,13 @@ func Sources(cfg config.Config, paths granola.ProfilePaths) []SourceSupport {
 			NeedsSecret: true,
 			Notes:       "official read-only API; key is read from GRANOLA_PUBLIC_API_KEY and never persisted",
 		},
+		{
+			Source:      model.SourceMCP,
+			Allowed:     true,
+			Implemented: true,
+			NeedsSecret: true,
+			Notes:       "explicit sync requires a configured Granola MCP server and cached OAuth authorization",
+		},
 	}
 	if postMigration {
 		for i := range sources {

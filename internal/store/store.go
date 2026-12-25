@@ -8,6 +8,10 @@ import (
 	ckstore "github.com/openclaw/crawlkit/store"
 )
 
+type sqlExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
 type Store struct {
 	inner *ckstore.Store
 }

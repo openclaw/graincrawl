@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reduce allocations when merging snapshots with many rows in the same table.
 - Text output: show control characters in names and messages as codes and keep labels on one line.
 
 ## 0.4.13 - 2026-12-22

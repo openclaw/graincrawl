@@ -116,7 +116,7 @@ func assertImportedLegacyTombstones(t *testing.T, ctx context.Context, st *store
 	t.Fatalf("legacy imported source object not tombstoned: %#v", objects)
 }
 
-func openTestStore(t *testing.T, ctx context.Context, name string) *store.Store {
+func openTestStore(t testing.TB, ctx context.Context, name string) *store.Store {
 	t.Helper()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), name))
 	if err != nil {
@@ -132,5 +132,85 @@ func upsertTestNote(t *testing.T, ctx context.Context, st *store.Store, id, titl
 		Source: model.SourcePrivateAPI, LastSeenAt: now,
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMergeBindsEachRowByTableAndColumnNames(t *testing.T) {
+	ctx := t.Context()
+	st := openTestStore(t, ctx, "merge.db")
+	defer st.Close()
+	tx, err := st.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
+CREATE TEMP TABLE notes(id TEXT PRIMARY KEY, title TEXT, deleted_at TEXT);
+CREATE TEMP TABLE document_panels(id TEXT PRIMARY KEY, title TEXT, deleted_at TEXT);`); err != nil {
+		t.Fatal(err)
+	}
+
+	merger := make(rowMerger)
+	for _, r := range []struct {
+		table string
+		row   map[string]any
+	}{
+		{"notes", map[string]any{"id": "n1", "title": "local"}},
+		{"notes", map[string]any{"title": nil, "id": "n2"}},
+		{"notes", map[string]any{"id": "n1", "deleted_at": "first"}},
+		{"notes", map[string]any{"deleted_at": "later", "id": "n1"}},
+		{"document_panels", map[string]any{"id": "n1", "deleted_at": "panel"}},
+		{"notes", map[string]any{"title": "last", "id": "n3"}},
+	} {
+		if err := merger.merge(ctx, tx, r.table, r.row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(merger) != 2 || !merger["notes"].matches(map[string]any{"id": "n", "title": nil}) {
+		t.Fatal("expected one statement per table for its original columns")
+	}
+	if err := merger.merge(ctx, tx, "other", map[string]any{"id": "n", "title": nil}); err == nil {
+		t.Fatal("unexpected table accepted")
+	}
+	var ok bool
+	err = tx.QueryRowContext(ctx, `
+SELECT EXISTS(SELECT 1 FROM notes WHERE id='n1' AND title='local' AND deleted_at='first')
+   AND EXISTS(SELECT 1 FROM notes WHERE id='n2' AND title IS NULL AND deleted_at IS NULL)
+   AND EXISTS(SELECT 1 FROM notes WHERE id='n3' AND title='last' AND deleted_at IS NULL)
+   AND EXISTS(SELECT 1 FROM document_panels WHERE id='n1' AND deleted_at='panel')`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("merged rows match = %t, err = %v", ok, err)
+	}
+}
+
+func BenchmarkImportTranscriptReplay(b *testing.B) {
+	ctx := b.Context()
+	src := openTestStore(b, ctx, "source.db")
+	defer src.Close()
+	if _, err := src.DB().ExecContext(ctx, `
+WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n < 1000)
+INSERT INTO transcript_chunks(id, document_id, start_timestamp, end_timestamp, source, is_final, text)
+SELECT 'chunk-' || n, 'doc', '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z', 'mic', 1, 'sample ' || n
+FROM ids`); err != nil {
+		b.Fatal(err)
+	}
+	opts := Options{RootDir: filepath.Join(b.TempDir(), "snapshot")}
+	if _, err := Export(ctx, src, opts); err != nil {
+		b.Fatal(err)
+	}
+	dst := openTestStore(b, ctx, "destination.db")
+	defer dst.Close()
+	if _, err := Import(ctx, dst, opts); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Import(ctx, dst, opts); err != nil {
+			b.Fatal(err)
+		}
+	}
+	var count int
+	if err := dst.DB().QueryRowContext(ctx, "SELECT count(*) FROM transcript_chunks").Scan(&count); err != nil || count != 1000 {
+		b.Fatalf("replayed chunks = %d, err = %v", count, err)
 	}
 }

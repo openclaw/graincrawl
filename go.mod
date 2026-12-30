@@ -5,7 +5,7 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/openclaw/crawlkit v0.19.1
+	github.com/openclaw/crawlkit v0.20.1
 	github.com/pelletier/go-toml/v2 v2.4.3
 	modernc.org/sqlite v1.64.0
 )

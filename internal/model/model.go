@@ -5,6 +5,7 @@ import "time"
 type Source string
 
 const (
+	SourceMCP           Source = "mcp"
 	SourcePrivateAPI    Source = "private-api"
 	SourcePublicAPI     Source = "public-api"
 	SourceDesktopCache  Source = "desktop-cache"

@@ -9,6 +9,7 @@ import (
 	"github.com/openclaw/graincrawl/internal/model"
 	"github.com/openclaw/graincrawl/internal/output"
 	gruntime "github.com/openclaw/graincrawl/internal/runtime"
+	"github.com/openclaw/graincrawl/internal/timeutil"
 )
 
 func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, limit int) error {
@@ -25,7 +26,7 @@ func (a App) runNotes(ctx context.Context, w io.Writer, flags GlobalFlags, limit
 		return output.WriteEnvelope(w, map[string]any{"notes": notes})
 	}
 	for _, note := range notes {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(note.ID), output.EscapeLine(stringValue(note.Title)), note.CreatedAt.Format("2006-01-02"))
+		fmt.Fprintf(w, "%s\t%s\t%s\n", output.EscapeLine(note.ID), output.EscapeLine(stringValue(note.Title)), timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02"))
 	}
 	return nil
 }
@@ -70,7 +71,7 @@ func (a App) runTranscripts(ctx context.Context, w io.Writer, flags GlobalFlags,
 		return output.WriteEnvelope(w, map[string]any{"document_id": args[1], "chunks": chunks})
 	}
 	for _, chunk := range chunks {
-		fmt.Fprintf(w, "[%s] %s\n", chunk.StartTimestamp.Format("15:04:05"), output.EscapeText(chunk.Text))
+		fmt.Fprintf(w, "[%s] %s\n", timeutil.FormatOrUnknown(chunk.StartTimestamp, "15:04:05"), output.EscapeText(chunk.Text))
 	}
 	return nil
 }
@@ -105,7 +106,7 @@ func (a App) runPanels(ctx context.Context, w io.Writer, flags GlobalFlags, args
 func printNote(w io.Writer, note model.Note) {
 	output.PrintKV(w, "id", note.ID)
 	output.PrintKV(w, "title", stringValue(note.Title))
-	output.PrintKV(w, "created", note.CreatedAt.Format("2006-01-02 15:04:05"))
+	output.PrintKV(w, "created", timeutil.FormatOrUnknown(note.CreatedAt, "2006-01-02 15:04:05"))
 	if text := stringValue(note.NotesMarkdown); text != "" {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, output.EscapeText(text))

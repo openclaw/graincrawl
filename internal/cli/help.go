@@ -28,6 +28,7 @@ Commands:
   secrets                 Inspect graincrawl-managed secret state.
   export markdown         Export notes as Markdown.
   snapshot create         Create a portable crawlkit snapshot.
+  import-csv              Import an explicitly mapped Granola CSV export.
   import [--replace] <path>
                           Merge a portable snapshot; --replace restores exactly.
   tui                     Browse archived notes in the terminal.
@@ -38,6 +39,7 @@ Examples:
   graincrawl sync --source private-api
   GRAINCRAWL_ALLOW_PUBLIC_API=true GRANOLA_PUBLIC_API_KEY=... graincrawl sync --source public-api
   graincrawl sync --source private-api --unlock encrypted-json
+  graincrawl sync --source mcp
   graincrawl sync --source desktop-cache
   graincrawl unlock encrypted-json
   graincrawl notes --json

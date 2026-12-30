@@ -7,8 +7,8 @@ import (
 	"github.com/openclaw/graincrawl/internal/model"
 )
 
-func (s *Store) InsertSyncRun(ctx context.Context, run model.SyncRun) (int64, error) {
-	res, err := s.DB().ExecContext(ctx, `
+func InsertSyncRun(ctx context.Context, db sqlExecer, run model.SyncRun) (int64, error) {
+	res, err := db.ExecContext(ctx, `
 INSERT INTO sync_runs (source, started_at, completed_at, status, notes, transcripts, panels, message)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(run.Source), run.StartedAt.Format(time.RFC3339Nano), run.CompletedAt.Format(time.RFC3339Nano),

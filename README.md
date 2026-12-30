@@ -55,6 +55,10 @@ The default private API source archives notes, transcripts, panels, people, work
 
 Granola 7.427 and later can store its data-encryption key in an app-scoped Keychain item that graincrawl cannot access. `graincrawl doctor` detects this boundary. Existing archived data stays readable, and the official public API remains independent of the local Keychain boundary. See the [security model](docs/security.md) for the exact source and legacy encrypted-JSON behavior.
 
+Granola Basic users can [sync recent summaries through MCP](docs/commands.md#granola-basic-through-mcp) with `graincrawl sync --source mcp` after authorizing mcporter. This experimental source reads the active workspace and does not request transcripts.
+
+For older notes, [import an explicitly mapped CSV export](docs/commands.md#granola-csv-exports). Granola provides the export by email. This manual path preserves the CSV alongside separate archive records and does not require an API key. Its real-world column format has not yet been verified.
+
 ## Find and export notes
 
 Search the archive, inspect one note, or export Markdown:

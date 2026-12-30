@@ -43,6 +43,26 @@ func TestPublicAPISupportIsImplementedAndUnaffectedByLocalEncryption(t *testing.
 	t.Fatal("public API source missing")
 }
 
+func TestMCPSupportIsExplicitAndUnaffectedByLocalEncryption(t *testing.T) {
+	profile := t.TempDir()
+	if err := os.WriteFile(filepath.Join(profile, "cache-v6.json.enc"), []byte("encrypted"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sources := Sources(config.Config{}, granola.Paths(profile, ""))
+	if len(sources) == 0 || sources[0].Source != model.SourcePrivateAPI {
+		t.Fatalf("existing source order changed: %#v", sources)
+	}
+	for _, source := range sources {
+		if source.Source == model.SourceMCP {
+			if !source.Allowed || !source.Implemented || !source.NeedsSecret || !strings.Contains(source.Notes, "explicit") {
+				t.Fatalf("MCP support = %#v", source)
+			}
+			return
+		}
+	}
+	t.Fatal("MCP source missing")
+}
+
 func TestUnlockReportExplainsUnsupportedOPFSWithoutCompanion(t *testing.T) {
 	report := Unlock(config.Config{Granola: config.GranolaConfig{AllowOPFS: true}}, false)
 	if report.RequiresCompanion {

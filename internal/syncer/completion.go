@@ -10,7 +10,15 @@ import (
 )
 
 func completeSync(ctx context.Context, st *store.Store, started time.Time, result Result) (Result, error) {
-	_, err := st.InsertSyncRun(ctx, model.SyncRun{
+	_, err := store.InsertSyncRun(ctx, st.DB(), completedRun(started, result))
+	if err != nil {
+		return result, fmt.Errorf("record completed sync: %w", err)
+	}
+	return result, nil
+}
+
+func completedRun(started time.Time, result Result) model.SyncRun {
+	return model.SyncRun{
 		Source:      result.Source,
 		StartedAt:   started,
 		CompletedAt: time.Now().UTC(),
@@ -19,9 +27,5 @@ func completeSync(ctx context.Context, st *store.Store, started time.Time, resul
 		Transcripts: result.Transcripts,
 		Panels:      result.Panels,
 		Message:     result.Message,
-	})
-	if err != nil {
-		return result, fmt.Errorf("record completed sync: %w", err)
 	}
-	return result, nil
 }

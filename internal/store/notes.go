@@ -14,9 +14,16 @@ func (s *Store) UpsertNote(ctx context.Context, note model.Note) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := UpsertNoteTx(ctx, tx, note); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func UpsertNoteTx(ctx context.Context, tx *sql.Tx, note model.Note) error {
 	var source, updated string
 	var deletionOnly bool
-	err = tx.QueryRowContext(ctx, `SELECT source, updated_at, COALESCE(
+	err := tx.QueryRowContext(ctx, `SELECT source, updated_at, COALESCE(
 		type = 'unknown' AND deleted_at IS NOT NULL
 		AND title IS NULL AND status IS NULL AND workspace_id IS NULL
 		AND calendar_event_id IS NULL AND notes_plain IS NULL AND notes_markdown IS NULL
@@ -35,7 +42,7 @@ func (s *Store) UpsertNote(ctx context.Context, note model.Note) error {
 			WHERE id = ?`, timePtr(note.DeletedAt), nullableString(note.DeletionSource), nullableString(note.DeletionReason), note.ID); err != nil {
 			return err
 		}
-		return tx.Commit()
+		return nil
 	}
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO notes (
@@ -69,7 +76,7 @@ ON CONFLICT(id) DO UPDATE SET
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func preserveCanonicalNote(source model.Source, updated string, incoming model.Note) bool {
